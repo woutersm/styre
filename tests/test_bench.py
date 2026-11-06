@@ -417,6 +417,8 @@ def plan_with_limits(monkeypatch, tmp_path, repo, fake_pi, fake_claude, after):
     out = bench.run_bench(design_dir, "brief", f"{sys.executable} -m styre",
                           tmp_path / "results", pi_config=str(pi_config), plan=True)
     calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    # The run's review is a `claude` call too; the limits only want the probe-plan-probe pair.
+    calls = [c for c in calls if not c["stdin"].startswith("A local model, through the pi coding agent")]
     return json.loads(Path(out["_dir"]).read_text(encoding="utf-8")), calls
 
 

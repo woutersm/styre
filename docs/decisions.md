@@ -331,3 +331,10 @@ implementing the nine design steps, plus a CLI in `main()`.
   calls `check` directly must pass a root that has no pre-existing finding paths.
 - `prove` runs commands in the caller's current directory (`styre.process.run` has no
   `cwd` argument); it only creates the log file's parent and the test file's parents.
+
+## Phase 4: Review in the run
+
+- The phase loop moved into `run_with_advice(ctx, n, patches)` verbatim; the split part-loop's `break`s stayed (they only exit the part loop), but every `continue` became a structured break-out, because the old loop's `continue` fed the design loop, not the phase. `orchestrate` now accumulates the returned per-phase committed count.
+- The review's fix phase is appended to `ctx.phases` in this run only, so the builder prompt's phase index shows it as `Phase N+1: Review fixes  <- yours` and it runs through `run_phase` unchanged — its acceptance tests are what styre restores before each gate, so no extra gating logic was needed.
+- `summary.md` learns the fix phase's outcome from the timeline, not from runner state: `read_timeline` marks the first `phase_end` that arrives after the `review` event as `summary.fix_phase`, and the section says `fixed in Phase N` only when that phase's status is `committed`. A fix phase that stops is the run's stop, so the run's exit code comes from it through the normal `run_end` path.
+- From this phase every green run makes one extra `claude` call (the review), which the test dummies answer the way they answer any role. The three M4 tests that count advisor calls and the bench's limits test now filter the reviewer call out: the M4 ones by the `findings` property of the `--json-schema`, the bench by the review prompt's first line. Runs that stop are never reviewed, so their counts were left as they were.

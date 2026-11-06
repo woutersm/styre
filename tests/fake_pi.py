@@ -181,6 +181,10 @@ def act(action, n):
             if p.is_file():
                 p.unlink()
         return
+    if action == "fixed":
+        act("ok", n)
+        Path("fixed.txt").write_text("fixed\n", encoding="utf-8")
+        return
     # "ok"
     Path(f"work{n}.py").write_text(f"value = {n}\n", encoding="utf-8")
     Path("done.txt").write_text("done\n", encoding="utf-8")

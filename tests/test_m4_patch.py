@@ -72,6 +72,14 @@ def calls(tmp_path):
     return [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
+def advisor_calls(tmp_path):
+    """The advisor's calls only: the reviewer's `--json-schema` has a `findings` property,
+    and a green run is reviewed once, which the advisor's count must not see."""
+    return [c for c in calls(tmp_path)
+            if "findings" not in
+            json.loads(c["argv"][c["argv"].index("--json-schema") + 1])["properties"]]
+
+
 def flag(call, name):
     argv = call["argv"]
     return argv[argv.index(name) + 1]
@@ -156,7 +164,7 @@ def test_a_green_patch_commits_the_phase_with_the_trailer(styre, repo, commits, 
     body = git(repo, "log", "-1", "--format=%B", "HEAD~1")
     assert body.strip() == "Phase 1: First phase\n\nStyre-Advisor: patch"
     assert "Claude" not in body and "Anthropic" not in body
-    decide, change = calls(tmp_path)
+    decide, change = advisor_calls(tmp_path)
     assert flag(decide, "--tools") == "Read,Grep,Glob" and "patch" in offered(decide)
     assert flag(change, "--tools") == EDIT_TOOLS
     assert [e["patch"] for e in events(repo, "commit") if e["phase"] == 1] == [True]

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from styre import __version__, advisor, curator, local, settings
+from styre import __version__, advisor, curator, local, reviewer, settings
 from styre.acceptance import write as write_acceptance
 from styre.agents import write_agents_file
 from styre.config import (
@@ -550,6 +550,90 @@ def pi_version():
     return out.strip().splitlines()[0] if rc == 0 and out.strip() else None
 
 
+def run_with_advice(ctx, n, patches):
+    """Run phase n to a verdict, with the advisor on every stall. Returns (committed,
+    stopped, patches): the phases committed, the stop message or None, and the run's patch
+    count after this phase — the design loop and the review's fix phase both use it."""
+    committed, stopped = 0, None
+    tl, run, opts = ctx.tl, ctx.run, ctx.opts
+    result = run_phase(ctx, n)
+    if result.reason is None:
+        committed = 1
+    elif not result.stall:
+        # A host failure stops the run as it always has: the advisor is never called.
+        stopped = f"Stopped at phase {n}: {result.reason}. Work is left uncommitted."
+    else:
+        advice, error = advise_stall(ctx, n, result, patches)
+        if advice is None:
+            stopped = (f"Stopped at phase {n}: {result.reason}. The advisor could not be "
+                       f"asked: {error} Work is left uncommitted.")
+        elif advice.action == "stop":
+            stopped = (f"Stopped at phase {n}: {result.reason}. The advisor stopped it: "
+                       f"{advice.reason} Work is left uncommitted.")
+        elif advice.action == "patch":
+            # The advisor edits the tree itself; the gate, not its answer, decides. No
+            # builder fix round after a red patch: the run stops.
+            error = advisor.patch(make_stall(ctx, n, result), advice, cwd=Path.cwd(),
+                                  timeline=tl, log_dir=run.root / "logs")
+            if error is not None:
+                stopped = (f"Stopped at phase {n}: {result.reason}. The advisor's patch call "
+                           f"failed: {error} Work is left uncommitted.")
+            else:
+                # The advisor may have touched tests: put the approved ones back, then gate.
+                edited = write_acceptance(ctx.phase(n), Path.cwd())
+                if edited:
+                    tl.event("acceptance_restored", phase=n, step="patch", paths=edited)
+                    print(f"    acceptance tests restored: {', '.join(edited)}", flush=True)
+                failure = verify(ctx.phase(n), run.log(n), gate_timeout=opts.gate_timeout,
+                                 allow_test_changes=opts.allow_test_changes, timeline=tl,
+                                 phase_n=n, step="patch")
+                if failure is not None:
+                    short, _ = failure
+                    stopped = (f"Stopped at phase {n}: {result.reason}. The advisor's patch "
+                               f"left the gate red: {short} Work is left uncommitted.")
+                    tl.event("phase_end", phase=n, title=ctx.phase(n).title,
+                             status="stopped", reason=short, rounds=result.rounds,
+                             relays=result.relays, fix_rounds_self=None, unmet_criteria=[])
+                else:
+                    why = commit_phase(ctx, n, ctx.phase(n), patched=True)
+                    tl.event("phase_end", phase=n, title=ctx.phase(n).title,
+                             status="committed" if why is None else "stopped",
+                             reason=why, rounds=result.rounds, relays=result.relays,
+                             fix_rounds_self=None, unmet_criteria=[])
+                    patches += 1
+                    if why is None:
+                        committed = 1
+                    else:
+                        stopped = f"Stopped at phase {n}: {why} Work is left uncommitted."
+        elif advice.action == "split":
+            # The parts replace the phase in this run only; the design file is not touched.
+            # The last part keeps the phase's acceptance tests, so the earlier parts' gates
+            # must not run them: delete the files, the last part writes them back at start.
+            for path, _content in ctx.phase(n).acceptance:
+                (Path.cwd() / path).unlink(missing_ok=True)
+            for k, part_phase in enumerate(advice.phases, 1):
+                result = run_phase(ctx, n, part=(k, part_phase), after=result,
+                                   part_count=len(advice.phases))
+                if result.reason is not None:
+                    stopped = (f"Stopped at phase {n} ({part_phase.title}): "
+                               f"{result.reason}, after the advisor's split. Work is left "
+                               "uncommitted.")
+                    break
+            if stopped is None:
+                committed = len(advice.phases)
+        else:
+            # `amend`: the phase runs again on the tree as it is, with the advice in its
+            # prompt. A second stall of the same phase stops the run; there is no second
+            # call.
+            result = run_phase(ctx, n, advice=advice.text, after=result)
+            if result.reason is None:
+                committed = 1
+            else:
+                stopped = (f"Stopped at phase {n}: {result.reason}, after the advisor's "
+                           f"amend. Work is left uncommitted.")
+    return committed, stopped, patches
+
+
 def orchestrate(design_path, opts, run):
     """Run every phase from --from-phase on. Returns the process exit code."""
     tl = Timeline(run.timeline)
@@ -560,87 +644,35 @@ def orchestrate(design_path, opts, run):
              pi_config=str(PI_CONFIG_DIR),
              phases=len(ctx.phases), from_phase=opts.from_phase, retries=opts.retries)
 
+    base = head_sha()  # the review's range: this invocation's phases only, with --from-phase
     committed, stopped, patches = 0, None, 0
     for n in range(opts.from_phase, len(ctx.phases) + 1):
-        result = run_phase(ctx, n)
-        if result.reason is None:
-            committed += 1
-            continue
-        if not result.stall:
-            # A host failure stops the run as it always has: the advisor is never called.
-            stopped = f"Stopped at phase {n}: {result.reason}. Work is left uncommitted."
+        made, stopped, patches = run_with_advice(ctx, n, patches)
+        committed += made
+        if stopped is not None:
             break
-        advice, error = advise_stall(ctx, n, result, patches)
-        if advice is None:
-            stopped = (f"Stopped at phase {n}: {result.reason}. The advisor could not be "
-                       f"asked: {error} Work is left uncommitted.")
-            break
-        if advice.action == "stop":
-            stopped = (f"Stopped at phase {n}: {result.reason}. The advisor stopped it: "
-                       f"{advice.reason} Work is left uncommitted.")
-            break
-        if advice.action == "patch":
-            # The advisor edits the tree itself; the gate, not its answer, decides. No
-            # builder fix round after a red patch: the run stops.
-            error = advisor.patch(make_stall(ctx, n, result), advice, cwd=Path.cwd(),
-                                  timeline=tl, log_dir=run.root / "logs")
-            if error is not None:
-                stopped = (f"Stopped at phase {n}: {result.reason}. The advisor's patch call "
-                           f"failed: {error} Work is left uncommitted.")
-                break
-            # The advisor may have touched tests: put the approved ones back, then gate.
-            edited = write_acceptance(ctx.phase(n), Path.cwd())
-            if edited:
-                tl.event("acceptance_restored", phase=n, step="patch", paths=edited)
-                print(f"    acceptance tests restored: {', '.join(edited)}", flush=True)
-            failure = verify(ctx.phase(n), run.log(n), gate_timeout=opts.gate_timeout,
-                             allow_test_changes=opts.allow_test_changes, timeline=tl,
-                             phase_n=n, step="patch")
-            if failure is not None:
-                short, _ = failure
-                stopped = (f"Stopped at phase {n}: {result.reason}. The advisor's patch left "
-                           f"the gate red: {short} Work is left uncommitted.")
-                tl.event("phase_end", phase=n, title=ctx.phase(n).title, status="stopped",
-                         reason=short, rounds=result.rounds, relays=result.relays,
-                         fix_rounds_self=None, unmet_criteria=[])
-                break
-            why = commit_phase(ctx, n, ctx.phase(n), patched=True)
-            tl.event("phase_end", phase=n, title=ctx.phase(n).title,
-                     status="committed" if why is None else "stopped",
-                     reason=why, rounds=result.rounds, relays=result.relays,
-                     fix_rounds_self=None, unmet_criteria=[])
-            patches += 1
-            if why is None:
-                committed += 1
-                continue
-            stopped = f"Stopped at phase {n}: {why} Work is left uncommitted."
-            break
-        if advice.action == "split":
-            # The parts replace the phase in this run only; the design file is not touched.
-            # The last part keeps the phase's acceptance tests, so the earlier parts' gates
-            # must not run them: delete the files, the last part writes them back at start.
-            for path, _content in ctx.phase(n).acceptance:
-                (Path.cwd() / path).unlink(missing_ok=True)
-            for k, part_phase in enumerate(advice.phases, 1):
-                result = run_phase(ctx, n, part=(k, part_phase), after=result,
-                                   part_count=len(advice.phases))
-                if result.reason is not None:
-                    stopped = (f"Stopped at phase {n} ({part_phase.title}): {result.reason}, "
-                               "after the advisor's split. Work is left uncommitted.")
-                    break
-            if stopped is None:
-                committed += len(advice.phases)
-                continue
-            break
-        # `amend`: the phase runs again on the tree as it is, with the advice in its
-        # prompt. A second stall of the same phase stops the run; there is no second call.
-        result = run_phase(ctx, n, advice=advice.text, after=result)
-        if result.reason is None:
-            committed += 1
+
+    if stopped is None:
+        # The design is done and committed: the reviewer reads this run once, read-only.
+        # A failed review leaves the run's exit code as it was.
+        findings, error = reviewer.review(ctx.design_path, base, ctx.phases[-1],
+                                          cwd=Path.cwd(), timeline=tl,
+                                          log_dir=run.root / "logs")
+        if error is not None:
+            tl.event("review", findings=0, proven=0, error=error)
         else:
-            stopped = (f"Stopped at phase {n}: {result.reason}, after the advisor's amend. "
-                       "Work is left uncommitted.")
-            break
+            findings = reviewer.prove(findings, root=Path.cwd(),
+                                      log=run.root / "logs" / "review.log",
+                                      gate_timeout=opts.gate_timeout, timeline=tl)
+            proven = [f for f in findings if f.proven]
+            tl.event("review", findings=len(findings), proven=len(proven))
+            if proven:
+                # One fix phase for the proven findings, built in this run only: the design
+                # file is not touched, and its stop is the run's stop. No second review.
+                fix = reviewer.fix_phase(proven, ctx.phases[-1], len(ctx.phases) + 1)
+                ctx.phases.append(fix)
+                made, stopped, patches = run_with_advice(ctx, len(ctx.phases), patches)
+                committed += made
 
     tl.event("run_end", exit_code=1 if stopped else 0, committed=committed, stopped=stopped)
     # The run's own report is `summarize`'s, read back off the timeline it just wrote: the
