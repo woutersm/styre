@@ -319,3 +319,15 @@ implementing the nine design steps, plus a CLI in `main()`.
 - A curator failure never raises: the phase commits as before, the timeline gets
   `memory ok=False`, the summary names it under "Where to look", and stdout gets
   `memory unchanged: <error>`.
+
+## Phase 3: The reviewer's call and its proof
+
+- `check` copies each answer item into a `Finding` in order and collects **all** broken
+  rules, not just the first: a finding with both a path problem and a skip marker reports
+  both sentences, and `review`'s retry then gets them together in one line.
+- Path rules follow the design's ordering (absolute → `..` → repeat → already exists) with
+  `elif`, so a path is judged by the first rule it breaks, mirroring `design.validate()`.
+  The "already exists" check uses `root` (the call's `cwd` in `review`), so a test that
+  calls `check` directly must pass a root that has no pre-existing finding paths.
+- `prove` runs commands in the caller's current directory (`styre.process.run` has no
+  `cwd` argument); it only creates the log file's parent and the test file's parents.

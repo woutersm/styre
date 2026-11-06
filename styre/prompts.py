@@ -9,6 +9,7 @@ from pathlib import Path
 
 from styre.agents import AGENTS_BODY
 from styre.config import DECISIONS
+from styre.gitops import git
 
 
 def template_hash():
@@ -222,6 +223,44 @@ for this phase. `reason` is one paragraph for the person; `text` is empty for `s
 
 docs/memory.md, when it exists, holds facts earlier phases learned about this
 repository; read it first.
+"""
+
+
+def reviewer_prompt(design_path, base, last_phase):
+    """The reviewer's prompt for a finished run: the range it reviews (its log and its diff
+    stat, quoted, because its tools cannot run git), the memory, and the rules for its
+    findings and their tests. `styre.reviewer` imports this, so this module must not import
+    it back."""
+    log = git("log", "--oneline", f"{base}..HEAD")[1].strip() or "(none)"
+    diff = git("diff", "--stat", f"{base}..HEAD")[1].strip() or "(none)"
+    gate = "\n".join(f"  {c}" for c in last_phase.gate)
+    return f"""A local model, through the pi coding agent, built the design at {design_path}
+unattended, and every phase is committed. You are the reviewer: you read the finished run
+once, with Read, Grep and Glob, and you name its findings. You edit nothing.
+
+The run's commits since {base}, as git log --oneline {base}..HEAD:
+{log}
+
+Their sizes, as git diff --stat {base}..HEAD:
+{diff}
+
+Read the files with Read, Grep and Glob; your tools cannot run git, so the range is shown
+here. docs/memory.md, when it exists, holds facts earlier phases learned about this
+repository.
+
+Name at most 5 findings, most severe first: behaviour the design states that the code gets
+wrong, a crash, a rule the code breaks. Never style, never a preference. For each:
+- title: one line;
+- where: file:line;
+- why: one paragraph of what is wrong and why it matters;
+- a test, when the finding can be tested: a new test file in the repository's framework and
+  conventions, placed where this gate collects it, with a command that runs only that file,
+  fails on the code as it is, and passes once the bug is fixed. This phase's gate collects
+  tests this way:
+{gate}
+  No skip or xfail marker in the test: styre's test guard rejects it. When the finding
+  cannot be tested, leave test_path, test and command all empty; never set only some of
+  them. Return an empty findings list when there is nothing to report.
 """
 
 
