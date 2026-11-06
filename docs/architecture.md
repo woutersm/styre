@@ -63,6 +63,9 @@ Each module has one job.
 | `timeline.py` | Appends measured events to `timeline.jsonl` and flushes each line |
 | `summarize.py` | Reads a run back from disk and writes `summary.md`, with per-request model time (prefill, decode, cache hit, tok/s) off the event stamps; `--compare A B` prints two runs side by side |
 | `advisor.py` | The advisor's call and its checks: one advice (amend, split, patch or stop) for a stalled phase, and the advisor's own patch edit |
+| `local.py` | One completion against the builder's own model, through the OpenAI-compatible endpoint styre's pi config names |
+| `curator.py` | The curator: after a green gate, distils the phase's notes and new decisions lines into `docs/memory.md` |
+| `reviewer.py` | The reviewer's call and its proof: reads a finished run once, names its findings, proves them by running their tests on the finished tree |
 | `pi_extensions/*.js` | Loaded into every pi process with `--extension` |
 
 ## One phase
@@ -97,6 +100,14 @@ flowchart TD
     pgate -- red --> stop
     advisor -- "stop" --> stop
 ```
+
+Two roles work around the finished phases. Before each phase's commit, the curator reads the
+memory, the phase's `notes-next.md` and its new decisions lines, and the new `docs/memory.md`
+goes into the same commit; every later phase's prompt carries it. After the last design phase
+commits, the reviewer reads the finished run once and names its findings; a finding whose
+test fails on the finished tree is proven, and the proven ones are fixed by one fix phase
+at the end of the run, whose stop is the run's stop. A run that stopped earlier is not
+reviewed.
 
 A run is these phases in order. The first phase that stops ends the run, and
 `--from-phase N` resumes it in the same run directory when the latest run used the same

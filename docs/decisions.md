@@ -338,3 +338,17 @@ implementing the nine design steps, plus a CLI in `main()`.
 - The review's fix phase is appended to `ctx.phases` in this run only, so the builder prompt's phase index shows it as `Phase N+1: Review fixes  <- yours` and it runs through `run_phase` unchanged — its acceptance tests are what styre restores before each gate, so no extra gating logic was needed.
 - `summary.md` learns the fix phase's outcome from the timeline, not from runner state: `read_timeline` marks the first `phase_end` that arrives after the `review` event as `summary.fix_phase`, and the section says `fixed in Phase N` only when that phase's status is `committed`. A fix phase that stops is the run's stop, so the run's exit code comes from it through the normal `run_end` path.
 - From this phase every green run makes one extra `claude` call (the review), which the test dummies answer the way they answer any role. The three M4 tests that count advisor calls and the bench's limits test now filter the reviewer call out: the M4 ones by the `findings` property of the `--json-schema`, the bench by the review prompt's first line. Runs that stop are never reviewed, so their counts were left as they were.
+
+## Phase 5: Docs
+
+Documented the reviewer and the memory in the five reader docs. Decisions:
+
+- The per-phase section of CLAUDE.md gains a new numbered step 8 ("after the last design
+  phase commits, the reviewer…"), rather than folding the review into step 7: step 7 stays
+  the stall story, and the fix phase gets its own sentence naming the words "fix phase" and
+  `docs/memory.md` that the acceptance tests require.
+- CLAUDE.md's settled-decision bullet "Until a role exists, its judgement is the director's"
+  now says the reviewer reviews a finished run and points the director at the `## Review`
+  section of `summary.md`, instead of deferring to M5.
+- README: the v2 status line now lists the reviewer as built; kept the blockquote form and
+  avoided the phrasings `tests/test_m4_docs.py` refuses.

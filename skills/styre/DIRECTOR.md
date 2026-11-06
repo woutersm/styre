@@ -17,7 +17,8 @@ local model (the **builder**) unattended. Five rules; design craft is in
    what the builder was hunting for, or splits the phase) and resumes, between phases, never
    under a running one. Stuck twice on the same work: the director writes that part itself
    and says so in the commit, for a phase the advisor stopped.
-4. **One review per finished design**, new tests first; findings fixed with a test each.
-   Then it is merged before the next design starts.
+4. **One review per finished design**, and the run's own review comes first: read the
+   `## Review` section of `summary.md`, then review what it did not cover. New tests first;
+   findings fixed with a test each. Then it is merged before the next design starts.
 5. **The director asks before anything live**: merging, installing, deleting data,
    publishing — and before changing a design in a way the owner did not approve.

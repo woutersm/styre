@@ -36,6 +36,9 @@ migration runs.
 | `styre/cli.py` | The `design` and `simplify` (open interactive `claude` on `/styre-design` and `/styre-simplify`), `check`, `plan`, `run` and `summarize` subcommands; the `styre` console script. |
 | `styre/claude.py` | `claude.call()` for frontier calls with a role, a JSON schema, tools and a timeline line; the settings load. |
 | `styre/advisor.py` | The advisor's call and its checks: `advise()` asks the advisor for one advice (action, reason, text) for a stalled phase, `check` judges the answer, `patch` has the advisor edit the code itself; the `Stall` bundle the runner fills. |
+| `styre/local.py` | One completion against the builder's own model through the OpenAI-compatible endpoint styre's pi config names; `endpoint()` and `complete()`. |
+| `styre/curator.py` | The curator: after a green gate, distils the phase's notes and new decisions lines into `docs/memory.md` (4,000 characters at most). |
+| `styre/reviewer.py` | The reviewer's call and its proof: reads a finished run once and names its findings; `prove` runs a finding's test on the finished tree; `fix_phase` builds the fix phase from the proven ones. |
 | `styre/settings.py` | The `styre.json` load: the frontier command and its timeout. |
 | `styre/planner.py` | `planner.problems()`: the check that the planned design kept every line, gate and criteria list of the brief, and put no skip marker in an acceptance test; `PLAN_SCHEMA`. |
 | `tests/fake_claude.py` | Test double for `claude`, installed on `PATH` like `fake_pi.py`. |
@@ -117,7 +120,9 @@ to cut one so its gate is green on its own work.
 6. A failure becomes a fix round, up to `--retries`: the whole gate's failures at once, with
    the phase prompt and the progress file — or, when the failed step ended small, resumed in
    its own still-cached session.
-7. Green and a non-empty diff → one commit titled with the phase. Otherwise the stall goes
+7. Green and a non-empty diff → one commit titled with the phase. Before the commit, the
+   curator (`styre/curator.py`) updates `docs/memory.md` from the phase's notes and its new
+   decisions lines, and the new memory goes into the same commit. Otherwise the stall goes
    to the advisor (`styre/advisor.py`), which answers with one action: `amend` adds text to
    the phase's prompt and runs the phase again, `split` replaces it, in this run only, with
    2–3 smaller phases, `patch` has the advisor edit the code, after which styre gates and
@@ -125,6 +130,11 @@ to cut one so its gate is green on its own work.
    advisor's reason. A host failure (pi exited non-zero or went silent, an empty response)
    stops the run as it always has: the work stays uncommitted, and `--from-phase N` resumes
    in the same run directory when the design is the same.
+8. After the last design phase commits, the reviewer (`styre/reviewer.py`) reads the
+   finished run once and names its findings; a finding whose test fails on the finished
+   tree is proven, and the proven ones are fixed by one fix phase at the end of the run —
+   the fix phase's own stop is the run's stop, and there is no second review. A run that
+   stopped earlier is not reviewed.
 
 ## Keeping a phase's context small
 
@@ -167,6 +177,7 @@ Gate commands and git keep the inherited environment.
     timeline.jsonl        what styre did and when, measured, never the agent's account
     summary.md            the report, written when the run ends and by `styre summarize`
 docs/decisions.md         append-only, committed; written by the agent, never read back to one
+docs/memory.md            the curator's memory (4,000 characters at most), committed per phase; read by every later phase
 AGENTS.md                 committed; only the styre block is managed
 ```
 
@@ -181,8 +192,10 @@ AGENTS.md                 committed; only the styre block is managed
   2026-10-25. What was removed then — Claude as an ad-hoc escape hatch and an automatic
   review with no typed output — stays removed: the v2 roles are scheduled, typed and logged.)
 - **Until a role exists, its judgement is the director's** (`skills/styre/DIRECTOR.md`):
-  since M4, the advisor decides what a stall needs; reviewing a run stays with the person
-  and the interactive assistant until M5 (reviewer) takes it over.
+  since M4, the advisor decides what a stall needs. Since M5 the reviewer reviews a
+  finished run — read-only, once, with the proven findings fixed by one fix phase — and the
+  director reads that `## Review` section of `summary.md` before reviewing what it did not
+  cover.
 - **Never commit on red.** styre runs the checks itself before every commit, whatever the
   agent says. The checks are not complexity to trim. The test guard is a stop until the v2
   executor replaces it, then a metric (said-done-on-red and test-removal rates) in every
