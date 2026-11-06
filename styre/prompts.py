@@ -127,6 +127,35 @@ such as a README its tests check, quote those lines in the phase. Return the des
 """
 
 
+def curator_prompt(memory, notes, decisions):
+    """The curator's prompt: the memory as it is, the notes the phase that just finished
+    wrote for the next one, and its new decisions lines, each in its own tags."""
+    return f"""You keep the memory of a repository: short facts a coding agent needs in the
+later phases of an unattended build, one line each. A phase has just finished; its notes and
+its new decisions lines are below, together with the memory as it stands.
+
+Keep a fact that stays true of the repository — a convention, a command, a trap, where
+something lives — and drop a fact about a single phase's progress, which is finished.
+One fact per line, as a `- ` bullet, grouped under at most five `## ` headings. The whole
+new memory is at most 4,000 characters.
+
+<memory>
+{memory or "(none)"}
+</memory>
+
+<notes>
+{notes or "(none)"}
+</notes>
+
+<decisions>
+{decisions or "(none)"}
+</decisions>
+
+Answer with the whole new memory file and nothing else: markdown, no surrounding code
+fence.
+"""
+
+
 def _progress_block(progress):
     return f"""<your_progress_file>
 {progress or "(empty: nothing was written to .styre/progress.md before this point)"}

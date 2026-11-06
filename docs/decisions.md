@@ -291,3 +291,16 @@ implementing the nine design steps, plus a CLI in `main()`.
 - `CLAUDE.md` "Decisions that are settled": the "until a role exists" bullet now says the
   advisor (M4) takes what a stall needs and the director keeps reviewing a run until M5,
   instead of naming both as pending.
+
+## Phase 1: The local endpoint and the curator
+
+- `styre/local.py` `endpoint()` returns `None` (rather than raising, as `evals/probe.py`'s
+  did) because the curator is meant to be off silently; the same lookup rules were copied,
+  not imported, so `evals/` stays a standalone tool.
+- A socket timeout on the read arrives as a bare `socket.timeout` (on 3.9 it is not
+  `TimeoutError`), while a timeout during connect arrives wrapped in `urllib.error.URLError`
+  with a `socket.timeout` reason — both map to the "did not answer within Ns" sentence.
+  `HTTPError` is caught before `URLError` because it subclasses it.
+- `curate()` unfences at most one code fence and strips the text before `check()`; a refused
+  memory is retried exactly once with the refusal sentence appended, so a second refusal
+  returns the sentence and the memory stays as it was.

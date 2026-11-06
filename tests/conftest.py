@@ -2,6 +2,9 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import types
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -84,6 +87,50 @@ def pi_config(tmp_path):
     (d / "models.json").write_text('{"providers": {}}', encoding="utf-8")
     (d / "settings.json").write_text("{}", encoding="utf-8")
     return d
+
+
+@pytest.fixture
+def fake_endpoint():
+    """A fake OpenAI-compatible endpoint on 127.0.0.1.
+
+    Answers each `POST /v1/chat/completions` with the next `(status, body)` the test
+    appended to `replies` (a dict or list body is sent as JSON, a str as itself); records
+    each request body in `requests` and its headers in `headers`. With no reply left it
+    answers 500. Yields a namespace with `base_url`, `replies`, `requests` and `headers`.
+    """
+    state = types.SimpleNamespace(base_url=None, replies=[], requests=[], headers=[])
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            length = int(self.headers["Content-Length"])
+            state.headers.append(dict(self.headers))
+            try:
+                state.requests.append(json.loads(self.rfile.read(length)))
+            except ValueError:
+                pass
+            if self.path != "/v1/chat/completions":
+                status, body = 404, {"error": "not found"}
+            elif state.replies:
+                status, body = state.replies.pop(0)
+            else:
+                status, body = 500, {"error": "no reply set"}
+            payload = body if isinstance(body, str) else json.dumps(body)
+            raw = payload.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    state.base_url = f"http://127.0.0.1:{httpd.server_address[1]}/v1"
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield state
+    httpd.shutdown()
+    httpd.server_close()
 
 
 @pytest.fixture
