@@ -23,7 +23,7 @@ def template_hash():
     return h.hexdigest()[:16]
 
 
-def build_prompt(context, n, phase, notes):
+def build_prompt(context, n, phase, notes, memory=""):
     """The builder prompt: the design excerpt for this phase (see `design.phase_context`),
     the previous phase's notes, and this phase's criteria and gate stated plainly a second
     time.
@@ -52,6 +52,11 @@ yours reach you through the notes below and through the tree itself, not through
 <notes_from_the_previous_phase>
 {notes or "(none)"}
 </notes_from_the_previous_phase>
+
+Facts earlier phases learned about this repository (docs/memory.md):
+<memory>
+{memory or "(none yet)"}
+</memory>
 
 Your phase is: {phase.title}
 
@@ -120,6 +125,9 @@ phase makes. Put what every phase needs in the preamble and everything else in t
 that needs it. Do not tell the builder to read a document: when a phase needs lines from one,
 such as a README its tests check, quote those lines in the phase. Return the design in the
 `design` field.
+
+docs/memory.md, when it exists, holds facts earlier phases learned about this
+repository; read it first.
 
 <brief>
 {brief}
@@ -211,6 +219,9 @@ Choose one action, only these:
 
 The uncommitted work stays in the tree. The design file is not changed. You answer once
 for this phase. `reason` is one paragraph for the person; `text` is empty for `stop` only.
+
+docs/memory.md, when it exists, holds facts earlier phases learned about this
+repository; read it first.
 """
 
 

@@ -181,6 +181,7 @@ class Phase:
     rounds: int | None = None
     self_rounds: int | None = None
     unmet: list[str] = field(default_factory=list)
+    memory_errors: list[str] = field(default_factory=list)  # each failed curator call
     sha: str | None = None
     patched: bool = False
     pi_steps: int = 0
@@ -213,7 +214,7 @@ class Phase:
         itself several times counts: that gap is the clearest sign of a criterion the design
         states less plainly than its gate enforces, and it is invisible in the table."""
         return bool(self.failed_gates or self.pi_failures or self.guard_problems or self.acceptance_edits
-                    or self.unmet
+                    or self.unmet or self.memory_errors
                     or (self.status and self.status != "committed")
                     or (self.self_rounds and not self.rounds)
                     or bool(self.tool_errors) or bool(self.relays) or bool(self.advice)
@@ -279,6 +280,8 @@ def read_timeline(run, summary):
             phase.gate_seconds += e.get("seconds") or 0
             if e.get("rc"):
                 phase.failed_gates.append((e.get("step"), e.get("command"), e["rc"]))
+        elif kind == "memory" and not e.get("ok"):
+            phase_of(summary.phases, n).memory_errors.append(e.get("error") or "")
         elif kind == "guard_result" and not e.get("ok"):
             phase_of(summary.phases, n).guard_problems.append(e.get("problem") or "rejected")
         elif kind == "acceptance_restored":
@@ -622,6 +625,8 @@ def where_to_look(summary):
                        f"{f' ({times}x)' if times > 1 else ''}: {path}")
         for unmet in p.unmet:
             out.append(f"- unmet criterion: {unmet}")
+        for error in p.memory_errors:
+            out.append(f"- memory unchanged: {oneline(error)}")
         for entry in p.advice:
             action, detail = entry[0], entry[1]
             if action is None:

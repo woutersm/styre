@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from styre import __version__, claude, planner
+from styre import __version__, claude, curator, planner
 from styre.config import DEFAULT_GATE_TIMEOUT, DEFAULT_RETRIES, DEFAULT_TIMEOUT, RunOptions, context_window
 from styre.design import advisories, describe, parse_phases, phase_context, validate
 from styre.gitops import add_excludes, commit, is_dirty, not_at_root, stage_all
@@ -159,7 +159,8 @@ def cmd_check(args):
         print("\nProblems:\n  " + "\n  ".join(problems))
         return 1
 
-    sizes = [len(build_prompt(phase_context(text, phases, n), n, p, ""))
+    sizes = [len(build_prompt(phase_context(text, phases, n), n, p, "",
+                               memory=curator.read_memory()))
              for n, p in enumerate(phases, 1)]
     print("\n--- Prompt size per phase ---")
     for n, (phase, size) in enumerate(zip(phases, sizes), 1):

@@ -304,3 +304,18 @@ implementing the nine design steps, plus a CLI in `main()`.
 - `curate()` unfences at most one code fence and strips the text before `check()`; a refused
   memory is retried exactly once with the refusal sentence appended, so a second refusal
   returns the sentence and the memory stays as it was.
+
+## Phase 2: Memory in the run
+
+- The curator runs in `commit_phase`, between the no-staged-diff check and `commit()`: a
+  memory change alone never commits a phase that changed nothing, so the check stays first.
+  The new file is staged by calling `stage_all()` again before the commit.
+- Memory is read at prompt time via a `curator.read_memory()` helper (`""` when the file
+  is missing), so the amended attempt (which reuses the phase's written prompt file) needs
+  no change; only the two fresh-prompt write sites pass it.
+- `docs/memory.md` is written with a single trailing newline, stripped on the way in.
+- The staged decisions lines come from a new `gitops.staged_added_lines(path)` (one git
+  call per path, `-U0`), keeping all git in gitops.
+- A curator failure never raises: the phase commits as before, the timeline gets
+  `memory ok=False`, the summary names it under "Where to look", and stdout gets
+  `memory unchanged: <error>`.

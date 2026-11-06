@@ -17,6 +17,14 @@ MEMORY = Path("docs/memory.md")
 MEMORY_LIMIT = 4000
 
 
+def read_memory() -> str:
+    """The memory as it stands, `\"\"` when the file is missing."""
+    try:
+        return MEMORY.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
 def check(text) -> str | None:
     """None for a good memory, else one English sentence: empty or over the limit."""
     if not text:

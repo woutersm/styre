@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from styre import __version__, advisor, settings
+from styre import __version__, advisor, curator, local, settings
 from styre.acceptance import write as write_acceptance
 from styre.agents import write_agents_file
 from styre.config import (
@@ -43,6 +43,7 @@ from styre.gitops import (
     not_at_root,
     phase_commits,
     stage_all,
+    staged_added_lines,
     work_tree_id,
 )
 from styre.guard import verify
@@ -321,7 +322,8 @@ def run_phase(ctx, n, advice=None, after=None, part=None, part_count=None):
         previous = run.notes(n - 1) if k == 1 else run.notes(n)  # part 1: as phase n did
         notes = previous.read_text(encoding="utf-8").strip() if previous.exists() else ""
         builder = run.split(n, k)
-        builder.write_text(build_prompt(context, n, phase, notes), encoding="utf-8")
+        builder.write_text(build_prompt(context, n, phase, notes,
+                                        memory=curator.read_memory()), encoding="utf-8")
         if k == 1:
             # The stalled attempt's progress file is its start, like an amend, and the
             # split notice rides in the advice file after the part's own prompt.
@@ -362,7 +364,8 @@ def run_phase(ctx, n, advice=None, after=None, part=None, part_count=None):
         previous = run.notes(n - 1)
         notes = previous.read_text(encoding="utf-8").strip() if previous.exists() else ""
         builder = run.prompt(n)
-        builder.write_text(build_prompt(ctx.context(n), n, phase, notes), encoding="utf-8")
+        builder.write_text(build_prompt(ctx.context(n), n, phase, notes,
+                                        memory=curator.read_memory()), encoding="utf-8")
         clear_progress()
         write_acceptance(phase, Path.cwd())  # a difference at phase start is a resume, not an edit
         start_phase_tools(n, phase.gate, opts.gate_timeout)
@@ -492,6 +495,20 @@ def commit_phase(ctx, n, phase, patched=False):
     stage_all()
     if not has_staged_changes():
         return "gate passed but the phase changed nothing (no staged diff)"
+    if local.endpoint() is not None:
+        # The check above comes first: a memory change alone must never make a commit.
+        notes = ctx.run.notes(n)
+        notes = notes.read_text(encoding="utf-8") if notes.exists() else ""
+        decisions = "\n".join(staged_added_lines(DECISIONS))
+        text, error = curator.curate(curator.read_memory(), notes, decisions,
+                                     timeline=tl, log_dir=ctx.run.root / "logs")
+        if error is None:
+            curator.MEMORY.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+            stage_all()
+            tl.event("memory", phase=n, ok=True, chars=len(text))
+        else:
+            tl.event("memory", phase=n, ok=False, error=error)
+            print(f"    memory unchanged: {error}", flush=True)
     commit(phase.title if not patched else f"{phase.title}\n\nStyre-Advisor: patch")
     sha = head_sha()
     tl.event("commit", phase=n, sha=sha, subject=phase.title, patch=patched)
