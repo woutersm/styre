@@ -48,6 +48,13 @@ def has_staged_changes():
     return git("diff", "--cached", "--quiet")[0] != 0
 
 
+def staged_added_lines(path):
+    """The added lines of the staged diff of one path, `-U0`, without the `+` and without
+    the `+++` header: what a phase just wrote to it."""
+    out = git("diff", "--cached", "-U0", "--", path)[1]
+    return [ln[1:] for ln in out.splitlines() if ln.startswith("+") and not ln.startswith("+++")]
+
+
 def commit(message):
     return git("commit", "-q", "-m", message)[0]
 

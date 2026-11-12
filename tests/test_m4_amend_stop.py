@@ -62,6 +62,14 @@ def calls(tmp_path):
     return [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
+def advisor_calls(tmp_path):
+    """The advisor's calls only: the reviewer's `--json-schema` has a `findings` property.
+    A run that ends green is reviewed once, which the advisor's count must not see."""
+    return [c for c in calls(tmp_path)
+            if "findings" not in
+            json.loads(c["argv"][c["argv"].index("--json-schema") + 1])["properties"]]
+
+
 def offered(call):
     argv = call["argv"]
     return json.loads(argv[argv.index("--json-schema") + 1])["properties"]["action"]["enum"]
@@ -146,7 +154,7 @@ def test_amend_runs_the_phase_again_from_the_advice_file_and_commits(styre, repo
     assert [attached(a) for a in advised] == [["phase1.prompt.md", "phase1.advice.md"]]
     steps = [e["step"] for e in events(repo, "pi_end") if e["phase"] == 1]
     assert steps == ["builder", "advised"]
-    assert len(calls(tmp_path)) == 1
+    assert len(advisor_calls(tmp_path)) == 1
     assert "- the advisor chose amend: The builder lacked the format." in summary(repo)
 
 

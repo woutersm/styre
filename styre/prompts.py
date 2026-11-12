@@ -9,6 +9,7 @@ from pathlib import Path
 
 from styre.agents import AGENTS_BODY
 from styre.config import DECISIONS
+from styre.gitops import git
 
 
 def template_hash():
@@ -23,7 +24,7 @@ def template_hash():
     return h.hexdigest()[:16]
 
 
-def build_prompt(context, n, phase, notes):
+def build_prompt(context, n, phase, notes, memory=""):
     """The builder prompt: the design excerpt for this phase (see `design.phase_context`),
     the previous phase's notes, and this phase's criteria and gate stated plainly a second
     time.
@@ -52,6 +53,11 @@ yours reach you through the notes below and through the tree itself, not through
 <notes_from_the_previous_phase>
 {notes or "(none)"}
 </notes_from_the_previous_phase>
+
+Facts earlier phases learned about this repository (docs/memory.md):
+<memory>
+{memory or "(none yet)"}
+</memory>
 
 Your phase is: {phase.title}
 
@@ -121,9 +127,41 @@ that needs it. Do not tell the builder to read a document: when a phase needs li
 such as a README its tests check, quote those lines in the phase. Return the design in the
 `design` field.
 
+docs/memory.md, when it exists, holds facts earlier phases learned about this
+repository; read it first.
+
 <brief>
 {brief}
 </brief>
+"""
+
+
+def curator_prompt(memory, notes, decisions):
+    """The curator's prompt: the memory as it is, the notes the phase that just finished
+    wrote for the next one, and its new decisions lines, each in its own tags."""
+    return f"""You keep the memory of a repository: short facts a coding agent needs in the
+later phases of an unattended build, one line each. A phase has just finished; its notes and
+its new decisions lines are below, together with the memory as it stands.
+
+Keep a fact that stays true of the repository — a convention, a command, a trap, where
+something lives — and drop a fact about a single phase's progress, which is finished.
+One fact per line, as a `- ` bullet, grouped under at most five `## ` headings. The whole
+new memory is at most 4,000 characters.
+
+<memory>
+{memory or "(none)"}
+</memory>
+
+<notes>
+{notes or "(none)"}
+</notes>
+
+<decisions>
+{decisions or "(none)"}
+</decisions>
+
+Answer with the whole new memory file and nothing else: markdown, no surrounding code
+fence.
 """
 
 
@@ -182,6 +220,47 @@ Choose one action, only these:
 
 The uncommitted work stays in the tree. The design file is not changed. You answer once
 for this phase. `reason` is one paragraph for the person; `text` is empty for `stop` only.
+
+docs/memory.md, when it exists, holds facts earlier phases learned about this
+repository; read it first.
+"""
+
+
+def reviewer_prompt(design_path, base, last_phase):
+    """The reviewer's prompt for a finished run: the range it reviews (its log and its diff
+    stat, quoted, because its tools cannot run git), the memory, and the rules for its
+    findings and their tests. `styre.reviewer` imports this, so this module must not import
+    it back."""
+    log = git("log", "--oneline", f"{base}..HEAD")[1].strip() or "(none)"
+    diff = git("diff", "--stat", f"{base}..HEAD")[1].strip() or "(none)"
+    gate = "\n".join(f"  {c}" for c in last_phase.gate)
+    return f"""A local model, through the pi coding agent, built the design at {design_path}
+unattended, and every phase is committed. You are the reviewer: you read the finished run
+once, with Read, Grep and Glob, and you name its findings. You edit nothing.
+
+The run's commits since {base}, as git log --oneline {base}..HEAD:
+{log}
+
+Their sizes, as git diff --stat {base}..HEAD:
+{diff}
+
+Read the files with Read, Grep and Glob; your tools cannot run git, so the range is shown
+here. docs/memory.md, when it exists, holds facts earlier phases learned about this
+repository.
+
+Name at most 5 findings, most severe first: behaviour the design states that the code gets
+wrong, a crash, a rule the code breaks. Never style, never a preference. For each:
+- title: one line;
+- where: file:line;
+- why: one paragraph of what is wrong and why it matters;
+- a test, when the finding can be tested: a new test file in the repository's framework and
+  conventions, placed where this gate collects it, with a command that runs only that file,
+  fails on the code as it is, and passes once the bug is fixed. This phase's gate collects
+  tests this way:
+{gate}
+  No skip or xfail marker in the test: styre's test guard rejects it. When the finding
+  cannot be tested, leave test_path, test and command all empty; never set only some of
+  them. Return an empty findings list when there is nothing to report.
 """
 
 

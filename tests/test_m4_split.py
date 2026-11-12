@@ -83,6 +83,14 @@ def calls(tmp_path):
     return [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
+def advisor_calls(tmp_path):
+    """The advisor's calls only: the reviewer's `--json-schema` has a `findings` property,
+    and a green run is reviewed once, which the advisor's count must not see."""
+    return [c for c in calls(tmp_path)
+            if "findings" not in
+            json.loads(c["argv"][c["argv"].index("--json-schema") + 1])["properties"]]
+
+
 def offered(call):
     argv = call["argv"]
     return json.loads(argv[argv.index("--json-schema") + 1])["properties"]["action"]["enum"]
@@ -128,7 +136,7 @@ def test_a_two_part_split_commits_each_part_in_order(styre, repo, commits, tmp_p
               env_extra=advisor_env(tmp_path, reply))
     assert r.returncode == 0, r.stdout + r.stderr
     assert commits()[:3] == ["Phase 2: Second phase", "Phase 1.2: Second half", "Phase 1.1: First half"]
-    made = calls(tmp_path)
+    made = advisor_calls(tmp_path)
     assert len(made) == 1 and offered(made[0]) == ["amend", "split", "patch", "stop"]
     assert [(e["action"], e["titles"]) for e in events(repo, "advice")] == [("split", TITLES)]
     names = [attached(a) for a in pi_argvs(repo)]

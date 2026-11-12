@@ -28,8 +28,9 @@ Read beside this file, before acting:
    Then the ladder in `DIRECTOR.md` rule 3. To change a
    phase: let the running phase commit or stop, stop the run, edit and commit the design,
    `styre run <design> --from-phase N`. Never edit a design under a live run.
-4. **Done.** One review of the branch against its base; the new tests first. Fix findings
-   with a test each. Report what is ready; the owner merges.
+4. **Done.** Read the run's own `## Review` section of `summary.md` first, then one review
+   of the branch against its base; the new tests first. Fix findings with a test each.
+   Report what is ready; the owner merges.
 
 **"How is it going?"** — one read: `styre summarize` for the latest run, plus the last line of
 `.styre/run.out`. Say what committed, what is running, and what is next.

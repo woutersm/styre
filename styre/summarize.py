@@ -181,6 +181,7 @@ class Phase:
     rounds: int | None = None
     self_rounds: int | None = None
     unmet: list[str] = field(default_factory=list)
+    memory_errors: list[str] = field(default_factory=list)  # each failed curator call
     sha: str | None = None
     patched: bool = False
     pi_steps: int = 0
@@ -213,7 +214,7 @@ class Phase:
         itself several times counts: that gap is the clearest sign of a criterion the design
         states less plainly than its gate enforces, and it is invisible in the table."""
         return bool(self.failed_gates or self.pi_failures or self.guard_problems or self.acceptance_edits
-                    or self.unmet
+                    or self.unmet or self.memory_errors
                     or (self.status and self.status != "committed")
                     or (self.self_rounds and not self.rounds)
                     or bool(self.tool_errors) or bool(self.relays) or bool(self.advice)
@@ -229,6 +230,9 @@ class Run:
     starts: list[dict] = field(default_factory=list)  # one per invocation: a resume appends
     ends: list[dict] = field(default_factory=list)
     model_calls: list[dict] = field(default_factory=list)  # each `model_call` event, in order
+    review: list[dict] = field(default_factory=list)      # the `review` event(s)
+    findings: list[dict] = field(default_factory=list)    # each `finding` event, in order
+    fix_phase: Phase | None = None                        # the review's fix phase, when it ran
     missing: list[str] = field(default_factory=list)
 
     @property
@@ -253,6 +257,7 @@ def phase_of(events, n):
 def read_timeline(run, summary):
     """Fold `timeline.jsonl` into the summary. It is the spine: durations, return codes and
     the commit sha all come from here, measured by the orchestrator rather than reported."""
+    after_review = False  # the review's fix phase is the phase that runs after it
     for e in read_jsonl(run.timeline):
         kind, n = e.get("event"), e.get("phase")
         if kind == "run_start":
@@ -261,6 +266,11 @@ def read_timeline(run, summary):
             summary.ends.append(e)
         elif kind == "model_call":
             summary.model_calls.append(e)
+        elif kind == "review":
+            summary.review.append(e)
+            after_review = True
+        elif kind == "finding":
+            summary.findings.append(e)
         elif n is None:
             continue
         elif kind == "pi_end":
@@ -279,6 +289,8 @@ def read_timeline(run, summary):
             phase.gate_seconds += e.get("seconds") or 0
             if e.get("rc"):
                 phase.failed_gates.append((e.get("step"), e.get("command"), e["rc"]))
+        elif kind == "memory" and not e.get("ok"):
+            phase_of(summary.phases, n).memory_errors.append(e.get("error") or "")
         elif kind == "guard_result" and not e.get("ok"):
             phase_of(summary.phases, n).guard_problems.append(e.get("problem") or "rejected")
         elif kind == "acceptance_restored":
@@ -294,6 +306,8 @@ def read_timeline(run, summary):
             phase_of(summary.phases, n).advice.append(entry)
         elif kind == "phase_end":
             phase = phase_of(summary.phases, n)
+            if after_review:
+                summary.fix_phase = phase  # no second review: the first one is the fix phase
             phase.title = e.get("title") or phase.title
             phase.status, phase.reason = e.get("status"), e.get("reason")
             phase.rounds, phase.self_rounds = e.get("rounds"), e.get("fix_rounds_self")
@@ -622,6 +636,8 @@ def where_to_look(summary):
                        f"{f' ({times}x)' if times > 1 else ''}: {path}")
         for unmet in p.unmet:
             out.append(f"- unmet criterion: {unmet}")
+        for error in p.memory_errors:
+            out.append(f"- memory unchanged: {oneline(error)}")
         for entry in p.advice:
             action, detail = entry[0], entry[1]
             if action is None:
@@ -665,6 +681,36 @@ def where_to_look(summary):
     return out
 
 
+def review_lines(summary):
+    """The `## Review` section, after `## Model calls`: one line per finding, or nothing
+    when the run was never reviewed (no `review` event). A proven finding is `fixed in
+    Phase N` only when the run's fix phase committed; a fix phase that stopped leaves it
+    `proven, not fixed`."""
+    if not summary.review:
+        return []
+    review = summary.review[0]
+    out = ["## Review", ""]
+    if review.get("error"):
+        out.append(f"The review could not be made: {review['error']}")
+        return out
+    if not summary.findings:
+        out.append("No findings.")
+        return out
+    fix = summary.fix_phase
+    fixed = fix is not None and fix.status == "committed"
+    for e in summary.findings:
+        title, where = e["title"], e.get("where")
+        if not e.get("test_path"):
+            out.append(f"- reported: {title} ({where}): {e.get('why')}")
+        elif not e.get("proven"):
+            out.append(f"- not proven: {title}")
+        elif fixed:
+            out.append(f"- proven, fixed in Phase {fix.n}: {title} ({where})")
+        else:
+            out.append(f"- proven, not fixed: {title}")
+    return out
+
+
 def render(summary):
     """The whole summary as text. Markdown, but meant to read fine in a terminal.
 
@@ -674,7 +720,7 @@ def render(summary):
     blocks = [header_lines(summary)]
     if summary.phases:
         blocks += [phase_table(summary), model_time_table(summary)]
-    blocks += [model_call_lines(summary), where_to_look(summary)]
+    blocks += [model_call_lines(summary), review_lines(summary), where_to_look(summary)]
     return "\n\n".join("\n".join(b).strip("\n") for b in blocks if b).rstrip() + "\n"
 
 

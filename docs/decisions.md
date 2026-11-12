@@ -291,3 +291,64 @@ implementing the nine design steps, plus a CLI in `main()`.
 - `CLAUDE.md` "Decisions that are settled": the "until a role exists" bullet now says the
   advisor (M4) takes what a stall needs and the director keeps reviewing a run until M5,
   instead of naming both as pending.
+
+## Phase 1: The local endpoint and the curator
+
+- `styre/local.py` `endpoint()` returns `None` (rather than raising, as `evals/probe.py`'s
+  did) because the curator is meant to be off silently; the same lookup rules were copied,
+  not imported, so `evals/` stays a standalone tool.
+- A socket timeout on the read arrives as a bare `socket.timeout` (on 3.9 it is not
+  `TimeoutError`), while a timeout during connect arrives wrapped in `urllib.error.URLError`
+  with a `socket.timeout` reason — both map to the "did not answer within Ns" sentence.
+  `HTTPError` is caught before `URLError` because it subclasses it.
+- `curate()` unfences at most one code fence and strips the text before `check()`; a refused
+  memory is retried exactly once with the refusal sentence appended, so a second refusal
+  returns the sentence and the memory stays as it was.
+
+## Phase 2: Memory in the run
+
+- The curator runs in `commit_phase`, between the no-staged-diff check and `commit()`: a
+  memory change alone never commits a phase that changed nothing, so the check stays first.
+  The new file is staged by calling `stage_all()` again before the commit.
+- Memory is read at prompt time via a `curator.read_memory()` helper (`""` when the file
+  is missing), so the amended attempt (which reuses the phase's written prompt file) needs
+  no change; only the two fresh-prompt write sites pass it.
+- `docs/memory.md` is written with a single trailing newline, stripped on the way in.
+- The staged decisions lines come from a new `gitops.staged_added_lines(path)` (one git
+  call per path, `-U0`), keeping all git in gitops.
+- A curator failure never raises: the phase commits as before, the timeline gets
+  `memory ok=False`, the summary names it under "Where to look", and stdout gets
+  `memory unchanged: <error>`.
+
+## Phase 3: The reviewer's call and its proof
+
+- `check` copies each answer item into a `Finding` in order and collects **all** broken
+  rules, not just the first: a finding with both a path problem and a skip marker reports
+  both sentences, and `review`'s retry then gets them together in one line.
+- Path rules follow the design's ordering (absolute → `..` → repeat → already exists) with
+  `elif`, so a path is judged by the first rule it breaks, mirroring `design.validate()`.
+  The "already exists" check uses `root` (the call's `cwd` in `review`), so a test that
+  calls `check` directly must pass a root that has no pre-existing finding paths.
+- `prove` runs commands in the caller's current directory (`styre.process.run` has no
+  `cwd` argument); it only creates the log file's parent and the test file's parents.
+
+## Phase 4: Review in the run
+
+- The phase loop moved into `run_with_advice(ctx, n, patches)` verbatim; the split part-loop's `break`s stayed (they only exit the part loop), but every `continue` became a structured break-out, because the old loop's `continue` fed the design loop, not the phase. `orchestrate` now accumulates the returned per-phase committed count.
+- The review's fix phase is appended to `ctx.phases` in this run only, so the builder prompt's phase index shows it as `Phase N+1: Review fixes  <- yours` and it runs through `run_phase` unchanged — its acceptance tests are what styre restores before each gate, so no extra gating logic was needed.
+- `summary.md` learns the fix phase's outcome from the timeline, not from runner state: `read_timeline` marks the first `phase_end` that arrives after the `review` event as `summary.fix_phase`, and the section says `fixed in Phase N` only when that phase's status is `committed`. A fix phase that stops is the run's stop, so the run's exit code comes from it through the normal `run_end` path.
+- From this phase every green run makes one extra `claude` call (the review), which the test dummies answer the way they answer any role. The three M4 tests that count advisor calls and the bench's limits test now filter the reviewer call out: the M4 ones by the `findings` property of the `--json-schema`, the bench by the review prompt's first line. Runs that stop are never reviewed, so their counts were left as they were.
+
+## Phase 5: Docs
+
+Documented the reviewer and the memory in the five reader docs. Decisions:
+
+- The per-phase section of CLAUDE.md gains a new numbered step 8 ("after the last design
+  phase commits, the reviewer…"), rather than folding the review into step 7: step 7 stays
+  the stall story, and the fix phase gets its own sentence naming the words "fix phase" and
+  `docs/memory.md` that the acceptance tests require.
+- CLAUDE.md's settled-decision bullet "Until a role exists, its judgement is the director's"
+  now says the reviewer reviews a finished run and points the director at the `## Review`
+  section of `summary.md`, instead of deferring to M5.
+- README: the v2 status line now lists the reviewer as built; kept the blockquote form and
+  avoided the phrasings `tests/test_m4_docs.py` refuses.
