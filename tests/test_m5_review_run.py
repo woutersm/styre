@@ -7,7 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from styre.runner import run_with_advice
+from styre.stall import run_with_advice
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TITLE = "The report drops the last row"

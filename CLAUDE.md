@@ -47,7 +47,10 @@ migration runs.
 | `styre/prompts.py` | The phase prompt, the fix-round prompts (fresh and resumed), the handoff and the relay prompt. |
 | `styre/agents.py` | `AGENTS_BODY`, the block written into the target repo's `AGENTS.md`. |
 | `styre/acceptance.py` | `write()` — writes a phase's acceptance files from the design into the tree, at phase start and before every gate run; returns the paths it restored. |
-| `styre/runner.py` | `preflight()`, the `Ctx` bundle, the phase loop (`run_phase`, `orchestrate`). |
+| `styre/preflight.py` | `preflight()`: the environment checks, the run branch, the `AGENTS.md` block, and which run directory a run writes into. |
+| `styre/phase.py` | One phase to a verdict: the `Ctx` bundle, `run_phase` (builder, fix rounds, relays), `commit_phase`, `PhaseResult`. |
+| `styre/stall.py` | `run_with_advice`: a phase with the advisor on a stall, and each of its four actions carried out. |
+| `styre/runner.py` | `orchestrate`: every phase from `--from-phase` on, then the review and its fix phase. |
 | `styre/process.py` | `run()` for gates and git, `stream_pi()` for the agent (tracks context, stops at a turn end past `relay_at`), the idle watchdog, `kill_tree()`. |
 | `styre/guard.py` | `verify()` — the gate — and `test_tampering()`. |
 | `styre/gitops.py` | Every git call. |
@@ -240,7 +243,7 @@ Stdlib only at runtime. When simplicity and a safety rule conflict, safety wins.
 
 ## Working on this code
 
-- One module, one job; a new concern gets a module, not more `runner.py`.
+- One module, one job; a new concern gets a module, not more `phase.py`.
 - Tests: `uv run --with pytest python -m pytest -q`. The end-to-end tests drive the real loop
   against `tests/fake_pi.py`; add a case for anything new. Extension tests need `node`.
 - Lint: `uvx ruff check .`. Python 3.9+:

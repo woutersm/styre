@@ -10,9 +10,9 @@ from conftest import DESIGN
 
 from styre.design import parse_phases
 from styre.gitops import diff_stat
+from styre.phase import PhaseResult, run_phase
 from styre.prompts import advice_prompt
 from styre.rundir import RunDir
-from styre.runner import PhaseResult, run_phase
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 BLOCKED = "BLOCKED: the design does not say which format to use"

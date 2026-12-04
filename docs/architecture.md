@@ -12,7 +12,7 @@ flowchart LR
     design[("design.md")]
     subgraph styre["styre (Python, stdlib only)"]
         cli["cli.py<br/>design · check · run · summarize"]
-        runner["runner.py<br/>the phase loop"]
+        runner["runner.py · stall.py · phase.py<br/>the run and the phase loop"]
         guard["guard.py<br/>gate + test guard"]
         summarize["summarize.py<br/>the report"]
     end
@@ -54,7 +54,10 @@ Each module has one job.
 | `acceptance.py` | `write()`: writes a phase's acceptance files from the design into the tree; returns the paths it had to restore |
 | `prompts.py` | Writes the phase prompt, the fix-round prompts, the handoff and the relay prompt |
 | `agents.py` | The block styre writes into the target repository's `AGENTS.md` |
-| `runner.py` | Preflight and the phase loop |
+| `preflight.py` | The checks before a run, the run branch and the run directory |
+| `phase.py` | The phase loop: builder, fix rounds, relays, the commit |
+| `stall.py` | A stalled phase's advice, carried out |
+| `runner.py` | The run: every phase in order, then the review |
 | `process.py` | Runs gate commands and git, streams pi's events, and kills a silent pi |
 | `guard.py` | Runs the gate and checks the staged diff for test tampering |
 | `gitops.py` | Every git call |

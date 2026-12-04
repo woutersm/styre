@@ -9,10 +9,12 @@ from styre import __version__, claude, curator, planner
 from styre.config import DEFAULT_GATE_TIMEOUT, DEFAULT_RETRIES, DEFAULT_TIMEOUT, RunOptions, context_window
 from styre.design import advisories, describe, parse_phases, phase_context, validate
 from styre.gitops import add_excludes, commit, is_dirty, not_at_root, stage_all
+from styre.phase import context_budget
 from styre.planner import PLAN_SCHEMA
+from styre.preflight import PreflightError, preflight
 from styre.prompts import build_prompt, planner_prompt
 from styre.rundir import RUNS, new_run, resolve
-from styre.runner import PreflightError, context_budget, orchestrate, preflight
+from styre.runner import orchestrate
 from styre.summarize import collect, compare, history_lines, repo_history, summarize
 from styre.timeline import Timeline
 

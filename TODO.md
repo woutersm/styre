@@ -22,10 +22,11 @@ lives in `CLAUDE.md`; this file is the list, not the record.
       one mechanism no scenario exercises against a real model.
 
 - [ ] **Benchmark M5.** `docs/v2.md` has results for M0, M2, M3 and M4 and none for M5. No
-      number shows that the reviewer's fix phase or `docs/memory.md` helps a run. Run the
-      three briefs on the reference host, once with and once without the endpoint the
-      curator needs, and keep or cut each role on the result. The host's model changed on
-      2026-12-04, so the first run is also that model's baseline.
+      number shows what the reviewer's fix phase or `docs/memory.md` adds to a run or
+      costs it. Run the briefs on the reference host with the full v2 and report it against
+      v1's baseline: the benchmark measures a milestone, it does not decide whether it
+      stays, and there are no ablations (both decided 2026-10-25). The host's model changed
+      on 2026-12-04, so the first run is also that model's baseline.
 - [ ] **A review test that fails for the wrong reason still proves its finding.** `prove`
       refuses a command that timed out or could not run (return codes 124, 126, 127). A
       test file with an import error also exits non-zero, and becomes an acceptance test

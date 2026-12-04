@@ -9,8 +9,8 @@ from pathlib import Path
 
 from conftest import DESIGN
 
+from styre.phase import run_phase
 from styre.rundir import RunDir
-from styre.runner import run_phase
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FENCE = "`" * 3
