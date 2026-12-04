@@ -110,6 +110,22 @@ def test_a_phase_that_changes_nothing_is_not_committed(styre, repo, commits):
     assert commits()[0] == "Phase 1: First phase"
 
 
+def test_a_failed_commit_is_not_reported_as_committed(styre, repo, commits):
+    # The target repository's own pre-commit hook refuses the commit: HEAD does not move.
+    hook = repo / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\necho 'hook: lint failed' >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    r = styre("run", "design.md", "--quiet")
+    assert r.returncode == 1
+    assert "git commit failed (exit 1): hook: lint failed" in r.stdout
+    assert "✓ committed" not in r.stdout
+    assert commits() == ["initial"]
+    events = timeline(repo)
+    assert not [e for e in events if e["event"] == "commit"]
+    assert next(e for e in events if e["event"] == "phase_end")["status"] == "stopped"
+
+
 def test_an_empty_model_response_says_so_instead_of_blaming_the_agent(styre, repo, commits):
     """A provider that refuses the request and pi's agent ignoring its contract look
     identical from here: pi exits 0 and writes nothing either way. The zero-token usage

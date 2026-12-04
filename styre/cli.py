@@ -134,7 +134,7 @@ def cmd_plan(args):
     design_path.write_text(planned, encoding="utf-8")
     stage_all()
     stem = design_path.name.rsplit(".", 1)[0]
-    if commit(f"Plan: {stem}") != 0:
+    if commit(f"Plan: {stem}")[0] != 0:
         tl.event("run_end", exit_code=1, stopped="The planned design could not be committed.")
         return 1
     tl.event("run_end", exit_code=0, stopped=None)

@@ -256,6 +256,21 @@ def test_prove_keeps_a_failing_test_and_deletes_a_passing_one(tmp_path, monkeypa
     assert (tmp_path / "sub" / "review.log").read_text(encoding="utf-8") != ""
 
 
+def test_prove_a_test_that_could_not_run_proves_nothing(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    findings = [Finding(title=f"rc {rc}", where="a.py:1", why="It is broken.",
+                        test_path=f"tests/test_{rc}.py", test="x = 1\n", command=command)
+                for rc, command in ((127, "styre-no-such-command-for-this-test"),
+                                    (126, "exit 126"), (124, "exit 124"))]
+    out = prove(findings, root=tmp_path, log=None, gate_timeout=60,
+                timeline=Timeline(tmp_path / "timeline.jsonl"))
+    assert [f.proven for f in out] == [False, False, False]
+    assert not list((tmp_path / "tests").glob("*.py"))
+    lines = (tmp_path / "timeline.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [(e["rc"], e["proven"]) for e in map(json.loads, lines)] == [
+        (127, False), (126, False), (124, False)]
+
+
 def test_prove_reports_a_finding_with_no_command_rc(tmp_path):
     finding = Finding(title="No test", where="a.py:1", why="Untestable.")
     timeline = Timeline(tmp_path / "timeline.jsonl")

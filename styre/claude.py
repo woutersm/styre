@@ -1,7 +1,8 @@
 """One frontier model call through Claude Code (`claude -p`).
 
 A call runs the frontier command from styre.json with a JSON schema and a tool allowlist,
-the prompt on stdin (a long argument breaks on Windows), and a *deadline*: `claude -p`
+without the person's interactive setup (`ISOLATION`), the prompt on stdin (a long argument
+breaks on Windows), and a *deadline*: `claude -p`
 prints nothing until it ends, so an idle timeout, the rule styre uses for pi, would never
 fire and a wedged call would hang the run. The process gets its own process group so the
 deadline can take down the whole tree, as pi does (`styre/process.py`).
@@ -21,6 +22,14 @@ from pathlib import Path
 
 from styre import settings
 from styre.process import _NEW_GROUP, kill_tree
+
+# A role call must not inherit an interactive setup, the rule `PI_CONFIG_DIR` keeps for pi.
+# Measured 2026-12-04 on Claude Code 2.1.337, one no-tool call of two turns: 17,497 tokens
+# in without these flags, 4,286 with them. The other 75% was the user's settings, hooks,
+# plugins, skills and MCP servers, and the repository's CLAUDE.md. `--restricted` reads no
+# user, project or local settings file and keeps the file tools inside the working
+# directory; unlike `--bare` it keeps the subscription login.
+ISOLATION = ["--restricted", "--strict-mcp-config", "--disable-slash-commands"]
 
 
 @dataclass
@@ -58,12 +67,18 @@ def call(role, prompt, schema, tools, *, cwd, timeline, log_dir, timeout=None) -
     frontier = settings.load()["frontier"]
     if timeout is None:
         timeout = frontier["timeout"]
+    names = ",".join(tools)
     command = list(frontier["command"]) + [
         "-p", "--output-format", "json",
         "--json-schema", json.dumps(schema),
-        "--tools", ",".join(tools),
+        "--tools", names,
         "--no-session-persistence", "--permission-mode", "dontAsk",
+        *ISOLATION,
     ]
+    if tools:
+        # `dontAsk` denies every tool no rule allows, and ISOLATION leaves the settings
+        # files that hold such rules unread: the role's own list is the allow list.
+        command += ["--allowedTools", names]
     log_dir = Path(log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
     n = sum(1 for _ in log_dir.glob(f"{role}.*.json")) + 1

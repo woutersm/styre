@@ -20,6 +20,9 @@ from styre.process import run
 from styre.prompts import reviewer_prompt
 
 MAX_FINDINGS = 5
+# Return codes that mean the finding's command did not run its test: styre's timeout (124),
+# and the shell's "cannot execute" (126) and "command not found" (127).
+NOT_RUN = (124, 126, 127)
 READ_TOOLS = ["Read", "Grep", "Glob"]
 FINDING_FIELDS = ["title", "where", "why", "test_path", "test", "command"]
 REVIEW_SCHEMA = {
@@ -127,7 +130,8 @@ def review(design_path, base, last_phase, *, cwd, timeline, log_dir):
 
 def prove(findings, *, root, log, gate_timeout, timeline):
     """Run each finding's test on the finished tree. A non-zero exit proves the finding
-    and keeps its test file; a passing test is deleted again. One `finding` timeline event
+    and keeps its test file; a passing test is deleted again, and so is one whose command
+    timed out or could not be run (`NOT_RUN`). One `finding` timeline event
     per finding, with the command's return code when one ran. Returns all findings."""
     root = Path(root)
     if log is not None:
@@ -141,8 +145,10 @@ def prove(findings, *, root, log, gate_timeout, timeline):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f.test, encoding="utf-8")
         rc, _ = run(f.command, shell=True, timeout=gate_timeout, log=log)
-        f.proven = rc != 0
-        if rc == 0:
+        # A test that fails proves the finding. One that could not run proves nothing, and
+        # as an acceptance test of the fix phase it could never pass.
+        f.proven = rc != 0 and rc not in NOT_RUN
+        if not f.proven:
             path.unlink()
         timeline.event("finding", title=f.title, where=f.where, why=f.why,
                        test_path=f.test_path, proven=f.proven, rc=rc)

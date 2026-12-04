@@ -56,7 +56,9 @@ def staged_added_lines(path):
 
 
 def commit(message):
-    return git("commit", "-q", "-m", message)[0]
+    """Commit the index. Returns (returncode, output): the target repository's hooks run
+    here, and a failing one leaves no commit."""
+    return git("commit", "-q", "-m", message)
 
 
 def current_branch():

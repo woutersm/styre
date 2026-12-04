@@ -51,9 +51,12 @@ hours fails in a few known ways. styre was built to handle each of them:
 
 The work splits in two. You write the design, start the run, decide what a stopped phase
 needs and review the result, alone or with an interactive assistant such as Claude Code.
-styre does only the parts that need no judgement, with one exception: `styre plan` asks
-Claude, through `claude -p`, to add implementation help to a design before a run, and you
-review that commit. Otherwise styre calls no model of its own and makes no network request.
+styre does the parts that need no judgement itself, and asks a model at four fixed points.
+`styre plan` has Claude, through `claude -p`, add implementation help to a design before a
+run, and you review that commit. The advisor (Claude) answers a stalled phase. The reviewer
+(Claude) reads a finished run once. The curator (the local model, one completion against its
+own endpoint) keeps `docs/memory.md`. styre checks each answer against a schema and its own
+rules, and writes each call to the timeline with its tokens and time.
 
 Each mechanism above came from a failed run. Most came from one project built over 44 phases
 with a local 27B model, and [`docs/lessons.md`](docs/lessons.md) lists each failure with its
@@ -279,9 +282,10 @@ commits is `AGENTS.md`.
 
 ## Using it with Claude Code
 
-Apart from `styre plan`, styre makes no judgement calls. It runs phases, runs gates and commits. The person directing
-the run, alone or with an interactive assistant, writes the design, decides what a stopped
-phase needs and reviews the result.
+Outside its four model calls (planner, advisor, reviewer, curator), styre makes no
+judgement calls. It runs phases, runs gates and commits. The person directing the run, alone
+or with an interactive assistant, writes the design, decides what a stopped run needs and
+reviews the result.
 [`skills/styre/DIRECTOR.md`](https://github.com/woutersm/styre/blob/main/skills/styre/DIRECTOR.md) gives five
 rules for that work.
 

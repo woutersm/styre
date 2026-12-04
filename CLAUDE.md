@@ -163,6 +163,12 @@ Keep it lean — `models.json`, `auth.json`, a `settings.json` with no packages,
 pi 1.0 finds global skills and starts MCP regardless, so `PI` passes `--no-skills --no-mcp`.
 Gate commands and git keep the inherited environment.
 
+Claude Code gets the same rule. `claude.call()` passes `--restricted --strict-mcp-config
+--disable-slash-commands` (`claude.ISOLATION`), so a role call reads no user, project or
+local settings, hooks, skills or MCP servers: measured 2026-12-04, they were 75% of a
+call's tokens in. The role's tool list is also its `--allowedTools`, because `dontAsk`
+denies every tool no rule allows.
+
 ## State on disk (in the target repo)
 
 ```

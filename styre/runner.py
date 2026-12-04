@@ -509,7 +509,12 @@ def commit_phase(ctx, n, phase, patched=False):
         else:
             tl.event("memory", phase=n, ok=False, error=error)
             print(f"    memory unchanged: {error}", flush=True)
-    commit(phase.title if not patched else f"{phase.title}\n\nStyre-Advisor: patch")
+    rc, out = commit(phase.title if not patched else f"{phase.title}\n\nStyre-Advisor: patch")
+    if rc != 0:
+        # A pre-commit hook that fails, or a git with no identity: HEAD has not moved, so
+        # reporting its sha would call the phase before this one's commit this phase's.
+        last = (out.strip().splitlines() or ["no output"])[-1]
+        return f"gate passed but git commit failed (exit {rc}): {last}"
     sha = head_sha()
     tl.event("commit", phase=n, sha=sha, subject=phase.title, patch=patched)
     print(f"    ✓ committed {sha[:7]}  {phase.title}" + (" (advisor patch)" if patched else ""),

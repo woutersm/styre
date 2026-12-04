@@ -117,6 +117,8 @@ def test_no_tools_fixture(monkeypatch, tmp_path, fake_claude):
     assert result.error is None
     assert result.usage.tokens_in == 2 + 5215 + 1079
     assert "--tools" in argv_log[0]["argv"] and "" in argv_log[0]["argv"]
+    assert "--allowedTools" not in argv_log[0]["argv"]  # nothing to allow
+    assert "--restricted" in argv_log[0]["argv"]
     assert read_event(tmp_path / "timeline.jsonl")["ok"] is True
 
 
@@ -229,7 +231,9 @@ def test_prompt_on_stdin_not_argv(monkeypatch, tmp_path, fake_claude):
     argv = entry["argv"]
     assert argv == ["-p", "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
                     "--tools", "Read,Grep,Glob", "--no-session-persistence",
-                    "--permission-mode", "dontAsk"]
+                    "--permission-mode", "dontAsk",
+                    "--restricted", "--strict-mcp-config", "--disable-slash-commands",
+                    "--allowedTools", "Read,Grep,Glob"]
     assert "--json-schema" in argv
     assert json.dumps(SCHEMA) in argv
     assert "--tools" in argv and "Read,Grep,Glob" in argv

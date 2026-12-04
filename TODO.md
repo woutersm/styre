@@ -21,6 +21,21 @@ lives in `CLAUDE.md`; this file is the list, not the record.
       First gap: a relay, a phase continued from its progress file in a fresh process, the
       one mechanism no scenario exercises against a real model.
 
+- [ ] **Benchmark M5.** `docs/v2.md` has results for M0, M2, M3 and M4 and none for M5. No
+      number shows that the reviewer's fix phase or `docs/memory.md` helps a run. Run the
+      three briefs on the reference host, once with and once without the endpoint the
+      curator needs, and keep or cut each role on the result. The host's model changed on
+      2026-12-04, so the first run is also that model's baseline.
+- [ ] **A review test that fails for the wrong reason still proves its finding.** `prove`
+      refuses a command that timed out or could not run (return codes 124, 126, 127). A
+      test file with an import error also exits non-zero, and becomes an acceptance test
+      the fix phase cannot pass.
+- [ ] **The frontier roles no longer read the target repository's `CLAUDE.md` on their
+      own.** `--restricted` (since 0.26.0) leaves it unread with the rest of the
+      interactive setup. Decide whether the planner's prompt should name it.
+- [ ] **Check the Claude Code version on the run host.** `--restricted` was verified on
+      2.1.337 only. An older `claude` that does not know the flag fails every role call.
+
 ## Known limitations
 
 Understood, not scheduled. None is currently worth code.
@@ -28,9 +43,6 @@ Understood, not scheduled. None is currently worth code.
 - **A host that keeps talking but makes no progress is invisible to the idle watchdog.**
   `--timeout` measures silence. A model server in a memory-thrash loop prints throughout. A
   throughput detector would catch it and is not worth the complexity yet.
-- **Notes last exactly one hop.** `notes-next.md` is the only phase-to-phase channel, so a
-  Phase 1 decision that Phase 9 needs will not survive. The answer when it bites is to put
-  it in the design by hand, not to put the decisions log back in the prompt.
 - **The live renderer garbles parallel tool calls.** pi emits two `toolcall_start` events
   before either executes; `render_event` assumes strict interleaving, so arguments and
   check-marks land on one line. Cosmetic: `events.jsonl` is correct.
@@ -40,10 +52,9 @@ Understood, not scheduled. None is currently worth code.
 
 - Spend and time budgets, a placeholder scan, parallel phases, run notifications, a queue
   of designs (the director chains runs, `skills/styre/DIRECTOR.md`).
-- A preflight check of the model host (`/v1/models`): styre makes no network request of its
-  own, and an unreachable host already stops the run at phase 1.
+- A preflight check of the model host (`/v1/models`): an unreachable host already stops the
+  run at phase 1.
 - **Not again without a new reason:** hidden held-out tests (built and removed as more
-  complexity than they were worth); anything that calls a model or makes a judgement, such
-  as an automatic escape hatch, an automatic review or a run narrative (all the director's,
-  `skills/styre/DIRECTOR.md`); a web viewer or live panel (`summarize` and the log are how a run
+  complexity than they were worth); a model call outside a role runner, such as an ad-hoc
+  escape hatch or a run narrative (`CLAUDE.md`, "Models only at fixed points"); a web viewer or live panel (`summarize` and the log are how a run
   is read).
