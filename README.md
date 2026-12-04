@@ -8,8 +8,9 @@ phase only when your own tests pass. It is built for local models, which cost no
 token but are slow. styre runs the gate itself and never takes the agent's word that a
 phase is done.
 
-> Status: alpha. Used on macOS with local 27B models behind an OpenAI-compatible API, and
-> checked against the event stream and agent tools of pi 1.0.4. Other setups are untested.
+> Status: alpha. Used on macOS with local models (a 27B dense, a 35B mixture-of-experts)
+> behind an OpenAI-compatible API, and checked against the event stream and agent tools of
+> pi 1.0.4. Other setups are untested.
 
 ## v2
 
@@ -17,7 +18,7 @@ styre v2 orchestrates a local coding agent with Claude Code as planner, advisor 
 reviewer. styre commits a phase only when its gate passes: your build, lint and tests.
 
 > v2 is in progress. The planner (`styre plan`), the advisor and the reviewer are built.
-> Reference setup: Qwen3.8-27B through pi, and Claude Code on Opus 5.5. The plan and its
+> Reference setup: Qwen4-35B-A3B on oMLX through pi, and Claude Code on Opus 5.5. The plan and its
 > milestones are in [`docs/v2.md`](docs/v2.md).
 
 ## What it is

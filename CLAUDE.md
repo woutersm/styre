@@ -13,7 +13,7 @@ decisions that need judgement at fixed points. styre is being migrated to v2 in 
 (`docs/v2.md`, milestones M0–M6); this file states the rules for both halves while the
 migration runs.
 
-- **The local model does the work.** Qwen3.8-27B, through pi, builds; later also the
+- **The local model does the work.** Qwen4-35B-A3B, through pi, builds; later also the
   librarian and the curator, as single completions against the local endpoint.
 - **The frontier model works around the loop, never inside it.** Claude, as `claude -p`
   runs styre starts, plans before a run, unblocks a stalled task and reviews a finished
@@ -223,7 +223,8 @@ AGENTS.md                 committed; only the styre block is managed
 Parked, ask before adding: held-out tests at runtime (they live in the benchmark), spend
 budgets, a placeholder scan, run notifications, a queue of designs (the director chains
 runs), a web viewer. Parallel attempts: M0 measured 1.12x total decode for two concurrent
-requests on Splash (2026-10-25), so not on this host; re-measure on another setup first.
+requests on Splash (2026-10-25); oMLX 0.8.5 with Qwen4-35B-A3B measured 1.14x for two and
+1.38x for four (2026-12-04), so not on this host; re-measure on another setup first.
 
 ## Keep it simple
 
