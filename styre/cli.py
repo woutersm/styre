@@ -1,4 +1,6 @@
 """Command line interface: the `design`, `check`, `plan`, `run` and `summarize` subcommands."""
+from __future__ import annotations
+
 import argparse
 import shutil
 import subprocess
@@ -7,7 +9,7 @@ from pathlib import Path
 
 from styre import __version__, claude, curator, planner
 from styre.config import DEFAULT_GATE_TIMEOUT, DEFAULT_RETRIES, DEFAULT_TIMEOUT, RunOptions, context_window
-from styre.design import advisories, describe, parse_phases, phase_context, validate
+from styre.design import Phase, advisories, describe, parse_phases, phase_context, validate
 from styre.gitops import add_excludes, commit, is_dirty, not_at_root, stage_all
 from styre.phase import context_budget
 from styre.planner import PLAN_SCHEMA
@@ -32,7 +34,7 @@ and writes AGENTS.md and .styre/ into the directory it starts in.
 """
 
 
-def load_design(path):
+def load_design(path) -> tuple[str, list[Phase]]:
     """Read and parse a design file. Exits with a message if it cannot be used.
 
     Returns (text, phases): `check` needs the document itself for the preamble.
@@ -47,7 +49,7 @@ def load_design(path):
     return text, phases
 
 
-def open_skill(words):
+def open_skill(words) -> int:
     """Open interactive Claude Code with `words` as its first prompt, from the repository root.
 
     A launcher only: the interview, the judgement and the approval stay with the person
@@ -63,19 +65,19 @@ def open_skill(words):
     return subprocess.run([claude, " ".join(words)]).returncode
 
 
-def cmd_design(args):
+def cmd_design(args) -> int:
     """Open Claude Code on /styre-design: grill, write the design, simplify it, check it."""
     return open_skill(["/styre-design", *args.idea])
 
 
-def cmd_simplify(args):
+def cmd_simplify(args) -> int:
     """Open Claude Code on /styre-simplify, to challenge an existing design for 80/20 cuts."""
     if not Path(args.design).is_file():
         sys.exit(f"Could not read the design file: {args.design}")
     return open_skill(["/styre-simplify", args.design])
 
 
-def cmd_plan(args):
+def cmd_plan(args) -> int:
     """Ask Claude to add implementation help to a brief, then commit the planned design.
 
     styre checks the answer kept every line of the brief, writes it over the brief file,
@@ -103,7 +105,6 @@ def cmd_plan(args):
     prompt = planner_prompt(brief, context_window())
     result = claude.call("planner", prompt, PLAN_SCHEMA, ["Read", "Grep", "Glob"],
                          cwd=Path.cwd(), timeline=tl, log_dir=run_dir)
-    planned = None
     tokens_in, tokens_out = result.usage.tokens_in, result.usage.tokens_out
     if result.error is not None:
         tl.event("run_end", exit_code=1, stopped=result.error)
@@ -124,9 +125,11 @@ def cmd_plan(args):
         if retry.error is not None:
             problems = [retry.error]
         else:
-            planned = (retry.output or {}).get("design")
-            problems = planner.problems(brief, planned) if isinstance(planned, str) else [
-                "The planner returned no design text."]
+            again = (retry.output or {}).get("design")
+            if isinstance(again, str):
+                planned, problems = again, planner.problems(brief, again)
+            else:
+                problems = ["The planner returned no design text."]
     if problems:
         for sentence in problems:
             print(sentence)
@@ -148,7 +151,7 @@ def cmd_plan(args):
     return 0
 
 
-def cmd_check(args):
+def cmd_check(args) -> int:
     """Validate the design and print what it will run."""
     if (root := not_at_root()) is not None:
         print(f"Run styre from the repository root, not a subdirectory:\n  cd {root}",
@@ -183,7 +186,7 @@ def cmd_check(args):
     return 0
 
 
-def cmd_run(args):
+def cmd_run(args) -> int:
     _, phases = load_design(args.design)
     problems = validate(phases)
     if problems:
@@ -204,7 +207,7 @@ def cmd_run(args):
     return orchestrate(args.design, opts, run)
 
 
-def cmd_summarize(args):
+def cmd_summarize(args) -> int:
     if args.run and args.compare:
         sys.exit("Give either a run or --compare A B, not both.")
     if args.compare:
@@ -226,7 +229,7 @@ def cmd_summarize(args):
     return 0
 
 
-def build_parser():
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="styre",
         description="Run a phased design through the pi coding agent, one fresh process per phase.",
@@ -289,7 +292,7 @@ def build_parser():
     return ap
 
 
-def main(argv=None):
+def main(argv=None) -> int:
     ap = build_parser()
     args = ap.parse_args(argv)
     if not getattr(args, "func", None):

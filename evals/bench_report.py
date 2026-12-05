@@ -27,7 +27,7 @@ HEADER = ["Design", "Started", "New", "Keep", "Phases", "Hours",
 PLANNED_HEADER = ["Plan h", "Frontier tok", "5h used", "7d used"]
 
 
-def load_result(path):
+def load_result(path) -> dict | None:
     """The `result.json` a PATH names: the file itself, or the directory's own result.json."""
     path = Path(path)
     if path.is_file():
@@ -38,7 +38,7 @@ def load_result(path):
     return None
 
 
-def results_from(path):
+def results_from(path) -> list[tuple[Path, dict]]:
     """Every `result.json` one PATH names: a result.json, a directory holding one, or each
     `*/result.json` one level down (never deeper: result directories hold whole repositories).
 
@@ -60,7 +60,7 @@ def results_from(path):
     return out
 
 
-def config_key(result):
+def config_key(result) -> tuple:
     """The group a result belongs to: styre version, variant, planned, setup name, model and
     label. `planned` is in the key, because planned and unplanned results of one setup have
     different columns and are not comparable in one table."""
@@ -71,12 +71,12 @@ def config_key(result):
             result.get("label"))
 
 
-def sort_key(key):
+def sort_key(key) -> tuple[str, ...]:
     """A configuration key that sorts even when some of its fields are None."""
     return tuple("" if v is None else str(v) for v in key)
 
 
-def config_name(key):
+def config_name(key) -> str:
     """The heading for a configuration, leaving out what is null, such as
     `styre 0.25.0, brief, splash/mlx-community/Qwen3.8-27B-4bit, 120,000 ctx, splash 0.4`."""
     styre, variant, planned, setup, provider, model_id, ctx, _thinking, label = key
@@ -98,7 +98,7 @@ def config_name(key):
     return ", ".join(parts) or "unknown configuration"
 
 
-def served_line(result):
+def served_line(result) -> str | None:
     """A `served: ...` line when the run called a different model than the configuration."""
     m = result.get("model") or {}
     expected = f"{m.get('provider')}/{m.get('id')}"
@@ -108,7 +108,7 @@ def served_line(result):
     return None
 
 
-def pair_cell(passed_total):
+def pair_cell(passed_total) -> str:
     """A `15/17 (88%)` cell for a `[passed, total]` pair, or `n/a` when never reached."""
     if not passed_total or passed_total[1] is None:
         return "n/a"
@@ -116,14 +116,14 @@ def pair_cell(passed_total):
     return f"{passed}/{total} ({passed / total:.0%})" if total else "0/0"
 
 
-def plain_pair_cell(passed_total):
+def plain_pair_cell(passed_total) -> str:
     """A `9/9` cell for a `[passed, total]` pair, or `n/a` when never reached."""
     if not passed_total or passed_total[1] is None:
         return "n/a"
     return f"{passed_total[0]}/{passed_total[1]}"
 
 
-def token_cells(usage):
+def token_cells(usage) -> list[str]:
     """The `Uncached in`, `Cached in`, `Cache hit` and `Output` cells for a usage block."""
     if usage is None:
         return ["n/a", "n/a", "-", "n/a"]
@@ -133,18 +133,18 @@ def token_cells(usage):
     return [count(uncached), count(cached), hit, count(output)]
 
 
-def hours_cell(hours):
+def hours_cell(hours) -> str:
     return "n/a" if hours is None else f"{hours:.2f}"
 
 
-def seconds_cell(seconds):
+def seconds_cell(seconds) -> str:
     """An hours-of-model-time cell for a seconds total: `1.0`, or `n/a` when none was measured."""
     if not seconds:
         return "n/a"
     return f"{seconds / 3600:.1f}"
 
 
-def frontier_cells(result):
+def frontier_cells(result) -> list[str]:
     """The `Plan h` and `Frontier tok` cells (tokens in plus out) for one result."""
     plan_h = hours_cell(result.get("plan_hours"))
     frontier = result.get("frontier")
@@ -156,7 +156,7 @@ def frontier_cells(result):
 LIMIT_WINDOWS = ("five_hour", "seven_day")
 
 
-def limit_cell(result, window):
+def limit_cell(result, window) -> str:
     """How much of a subscription window the plan used: `28%`, `reset` when the window reset
     during the plan, `-` when nothing was read."""
     w = (result.get("limits") or {}).get(window)
@@ -165,7 +165,7 @@ def limit_cell(result, window):
     return "reset" if w.get("used") is None else f"{w['used']:.0%}"
 
 
-def result_row(result, planned=False):
+def result_row(result, planned=False) -> list:
     """The table row for one result; an error sits in the New cell in place of the numbers."""
     u = result.get("usage")
     row = [result.get("design"), result.get("started")]
@@ -187,7 +187,7 @@ def result_row(result, planned=False):
     return row
 
 
-def rate_cells(usage_list):
+def rate_cells(usage_list) -> list[str]:
     """Prefill and decode tok/s over the summed usage blocks."""
     usage_list = [u for u in usage_list if u]
     total = {k: sum(u.get(k) or 0 for u in usage_list)
@@ -196,7 +196,7 @@ def rate_cells(usage_list):
             rate_cell(total["output"], total["decode_seconds"])]
 
 
-def sum_token_cells(usage_list):
+def sum_token_cells(usage_list) -> list[str]:
     """The total row's token cells: sums over the usage blocks, hit rate over the summed tokens."""
     usage_list = [u for u in usage_list if u is not None]
     if not usage_list:
@@ -209,12 +209,12 @@ def sum_token_cells(usage_list):
     return [count(uncached), count(cached), hit, count(output)]
 
 
-def sum_seconds_cell(values):
+def sum_seconds_cell(values) -> str:
     seconds = sum(v or 0 for v in values)
     return seconds_cell(seconds)
 
 
-def total_row(results, planned=False):
+def total_row(results, planned=False) -> list:
     """The table's total row: sums with the overall percentage; a failed result adds nothing."""
     ok = [r for r in results if not r.get("error")]
     new_p = sum((r.get("new") or [0, 0])[0] for r in ok if r.get("new"))
@@ -242,7 +242,46 @@ def total_row(results, planned=False):
     return row
 
 
-def spread_lines(results):
+def score(results) -> tuple[float, float, float, int, int] | None:
+    """`(mean, low, high, tasks, runs)` over the new tests, or None with nothing scored.
+
+    A task's share is the new tests it passed over the new tests it has; a failed result
+    scores 0. `mean` averages each task's shares, then the tasks, so a task with many tests
+    weighs as much as one with few. `low` and `high` do the same with each task's worst and
+    best run: two configurations differ when these ranges do not overlap. `runs` is the
+    fewest runs any task has."""
+    by_task = {}
+    for r in results:
+        new = r.get("new")
+        if new and new[1]:
+            by_task.setdefault(r.get("design"), []).append(0.0 if r.get("error") else new[0] / new[1])
+    if not by_task:
+        return None
+    shares = list(by_task.values())
+    n = len(shares)
+    return (sum(sum(s) / len(s) for s in shares) / n, sum(min(s) for s in shares) / n,
+            sum(max(s) for s in shares) / n, n, min(len(s) for s in shares))
+
+
+def score_cell(results) -> str:
+    sc = score(results)
+    if sc is None:
+        return "n/a"
+    mean, low, high, _tasks, runs = sc
+    return f"{mean:.1%}" + (f" ({low:.1%} to {high:.1%})" if runs > 1 else "")
+
+
+def score_line(results) -> str | None:
+    """`Score: 91.2% (86.0% to 95.1%), the mean over 4 tasks of 3 runs each`."""
+    sc = score(results)
+    if sc is None:
+        return None
+    _mean, _low, _high, tasks, runs = sc
+    each = f"{runs} runs each" if runs > 1 else "one run each, so no range"
+    return f"Score: {score_cell(results)}, the mean over {tasks} task{'s' if tasks != 1 else ''} of {each}."
+
+
+def spread_lines(results) -> list[str]:
     """One line per design with two or more results in this configuration: the run-to-run
     noise any difference between configurations has to beat."""
     by_design = {}
@@ -266,7 +305,7 @@ def spread_lines(results):
     return lines
 
 
-def stops_lines(results):
+def stops_lines(results) -> list[str]:
     """One line per result whose `stopped` or `error` is set."""
     lines = []
     for r in sorted(results, key=lambda r: (r.get("design"), r.get("started") or "")):
@@ -276,15 +315,15 @@ def stops_lines(results):
     return lines
 
 
-def config_table(entries):
+def config_table(entries) -> list[str]:
     """The `## Configurations` table, one row per `key, group` pair."""
-    header = ["Configuration", "Results", "Designs", "New", "Regressions",
+    header = ["Configuration", "Results", "Designs", "Score", "New", "Regressions",
               "Hours", "Uncached in", "Cache hit"]
     rows = [config_table_row(key, group) for key, group in entries]
     return ["## Configurations", "", table(header, rows)]
 
 
-def config_table_row(key, group):
+def config_table_row(key, group) -> list:
     """One row: totals only comparable over the same designs, so `Designs` lists them."""
     results = [r for _, r in group]
     ok = [r for r in results if not r.get("error")]
@@ -297,12 +336,12 @@ def config_table_row(key, group):
     prompt = uncached + cached
     hit = f"{cached / prompt:.1%}" if prompt else "-"
     designs = ", ".join(sorted({r.get("design") for r in results if r.get("design")}))
-    return [config_name(key), len(results), designs,
+    return [config_name(key), len(results), designs, score_cell(results),
             f"{new_p}/{new_t} ({new_p / new_t:.0%})" if new_t else "n/a",
             regressions, f"{hours:.2f}", count(uncached), hit]
 
 
-def render(paths):
+def render(paths) -> str:
     """The full report for the PATHs, as one string of markdown lines."""
     results = []
     for path in paths:
@@ -325,6 +364,9 @@ def render(paths):
         rows = [result_row(r, planned) for _, r in group] + [
             total_row([r for _, r in group], planned)]
         lines += [table(header, rows), ""]
+        scored = score_line([r for _, r in group])
+        if scored:
+            lines += [scored, ""]
         stops = stops_lines([r for _, r in group])
         if stops:
             lines += ["Stops:"] + stops + [""]
@@ -338,7 +380,7 @@ def render(paths):
     return "\n".join(lines) + "\n"
 
 
-def main(argv=None):
+def main(argv=None) -> int:
     """Read the PATHs' result files, print the report; return 0 on success, 1 otherwise."""
     argv = sys.argv[1:] if argv is None else list(argv)
     if not argv:

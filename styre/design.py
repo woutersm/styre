@@ -94,15 +94,15 @@ class Phase:
     body: str
     criteria: list[str] = field(default_factory=list)
     gate: list[str] = field(default_factory=list)
-    acceptance: list[tuple[str, str]] = field(default_factory=list)
+    acceptance: list[tuple[str, str | None]] = field(default_factory=list)
 
     @property
-    def short_title(self):
+    def short_title(self) -> str:
         """The title without the 'Phase N:' prefix, for the decisions-log heading."""
         return self.title.split(":", 1)[-1].strip()
 
 
-def parse_phases(text):
+def parse_phases(text) -> list[Phase]:
     """Split a design document into Phase objects, in document order."""
     parts = PHASE_RE.split(text)
     phases = []
@@ -119,7 +119,7 @@ def parse_phases(text):
     return phases
 
 
-def parse_criteria(section):
+def parse_criteria(section) -> list[str]:
     """The '### Exit criteria' bullets, each with its wrapped lines joined to it: an
     indented line after a bullet continues it. A line that is neither is not a criterion,
     and ends the bullet before it."""
@@ -135,7 +135,7 @@ def parse_criteria(section):
     return out
 
 
-def parse_acceptance(section):
+def parse_acceptance(section) -> list[tuple[str, str | None]]:
     """The '### Acceptance tests' section: (path, content) pairs in document order.
 
     A path line is a line holding only its backticked path; its content is the first
@@ -152,13 +152,13 @@ def parse_acceptance(section):
     return out
 
 
-def preamble(text):
+def preamble(text) -> str:
     """Everything before the first phase heading: the material every phase needs."""
     m = PHASE_RE.search(text)
     return (text[:m.start()] if m else text).strip()
 
 
-def phase_context(text, phases, n):
+def phase_context(text, phases, n) -> str:
     """The design excerpt for phase `n`'s prompt: preamble, phase index, that phase in full."""
     index = "\n".join(f"- {p.title}" + ("  <- yours" if i == n else "")
                        for i, p in enumerate(phases, 1))
@@ -166,7 +166,7 @@ def phase_context(text, phases, n):
     return f"{preamble(text)}\n\n## The phases of this design\n\n{index}\n\n## {phase.title}\n\n{phase.body}"
 
 
-def validate(phases):
+def validate(phases) -> list[str]:
     """Return a list of human-readable problems that make the design unrunnable."""
     problems = [f"Phase {i} has no '### Exit criteria' list."
                 for i, p in enumerate(phases, 1) if not p.criteria]
@@ -191,7 +191,7 @@ def validate(phases):
     return problems
 
 
-def doc_references(text, design_path=""):
+def doc_references(text, design_path="") -> list[str]:
     """Markdown documents a chunk of design prose names, minus the ones it is meant to.
 
     A phase that points the agent at a document has an unbounded prompt: the document's
@@ -222,7 +222,7 @@ def doc_references(text, design_path=""):
     return found
 
 
-def without_acceptance(body):
+def without_acceptance(body) -> str:
     """A phase's text without its acceptance tests. Test code that reads a document reads
     it when the gate runs; the builder is not told to open it."""
     parts = SECTION_RE.split(body)
@@ -230,7 +230,7 @@ def without_acceptance(body):
                               if parts[j].strip().lower() != "acceptance tests")
 
 
-def skip_requests(text):
+def skip_requests(text) -> str | None:
     """Excerpts where a phase's prose asks for a skipped or xfailed test.
 
     The guard is not negotiable and the design is written by a human, so the two
@@ -251,7 +251,7 @@ def skip_requests(text):
     return None
 
 
-def toolchains(phase):
+def toolchains(phase) -> list[str]:
     """The directories a phase's gate runs in: "." for a plain command, X for `cd X && …`."""
     where = set()
     for command in phase.gate:
@@ -260,7 +260,7 @@ def toolchains(phase):
     return sorted(where)
 
 
-def advisories(text, phases, design_path=""):
+def advisories(text, phases, design_path="") -> list[str]:
     """Things that make a design risky without making it unrunnable, so `check` can say them
     before a run is spent rather than after."""
     out = []
@@ -297,7 +297,7 @@ def advisories(text, phases, design_path=""):
     return out
 
 
-def describe(phases):
+def describe(phases) -> str:
     """The `styre check` rendering: every phase with its criteria and gate."""
     out = []
     for p in phases:

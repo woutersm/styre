@@ -208,7 +208,8 @@ def main():
     TITLE = m.group(1) if m else ""
     plan = json.loads(os.environ.get("FAKE_PI_PLAN", "{}"))
     action = plan.get(name, os.environ.get("FAKE_PI_DEFAULT", "ok"))
-    n = int(re.search(r"phase(\d+)", name).group(1)) if re.search(r"phase(\d+)", name) else 1
+    number = re.search(r"phase(\d+)", name)
+    n = int(number.group(1)) if number else 1
     # Record the pi config directory this process was handed, so a test can assert on what
     # the child actually saw rather than on what the parent meant to set.
     sd = flag("--session-dir")

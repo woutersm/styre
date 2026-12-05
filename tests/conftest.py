@@ -101,7 +101,7 @@ def fake_endpoint():
     state = types.SimpleNamespace(base_url=None, replies=[], requests=[], headers=[])
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
         def do_POST(self):

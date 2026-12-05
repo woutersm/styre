@@ -38,7 +38,7 @@ def check(text) -> str | None:
     return None
 
 
-def _sections(lines):
+def _sections(lines) -> list[list[int]]:
     """The bullet line numbers of each section, in order; lines before a heading are one."""
     out = [[]]
     for i, ln in enumerate(lines):

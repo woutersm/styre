@@ -26,6 +26,7 @@ import threading
 import time
 import urllib.request
 import uuid
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
@@ -37,7 +38,7 @@ CHARS_PER_TOKEN = 3.3   # Python source through a Qwen tokenizer, near enough to
 REQUEST_TIMEOUT = 900   # seconds of socket silence before a request is given up
 
 
-def endpoint(config_dir):
+def endpoint(config_dir) -> tuple[str, str | None, str]:
     """`(base_url, api_key, model_id)` of the config's default model."""
     model = read_model(config_dir)
     providers = json.loads((config_dir / "models.json").read_text(encoding="utf-8"))["providers"]
@@ -52,7 +53,7 @@ def endpoint(config_dir):
     return model["base_url"].rstrip("/"), key, model["id"]
 
 
-def python_source():
+def python_source() -> Iterator[str]:
     """The standard library's own Python files, in a fixed order: real code, the same on
     every run of one Python."""
     root = Path(os.__file__).parent
@@ -63,7 +64,7 @@ def python_source():
             continue
 
 
-def filler(tokens):
+def filler(tokens) -> str:
     """About `tokens` tokens of Python source."""
     want = int(tokens * CHARS_PER_TOKEN)
     parts, have = [], 0
@@ -75,7 +76,7 @@ def filler(tokens):
     return "".join(parts)[:want]
 
 
-def prompt(tokens):
+def prompt(tokens) -> list[dict]:
     """One request's messages: a unique tag first, so no cached prefix matches."""
     code = filler(tokens)
     return [{"role": "user",
@@ -83,7 +84,7 @@ def prompt(tokens):
                         "```\nExplain in detail what this code does."}]
 
 
-def stream(base_url, api_key, model, messages, gen):
+def stream(base_url, api_key, model, messages, gen) -> dict:
     """Send one streaming request; return its measurements.
 
     `ttft` is the first chunk carrying text or reasoning, `end` the stream's end, both from
@@ -131,7 +132,7 @@ def stream(base_url, api_key, model, messages, gen):
             "sent": sent, "first": first, "end": end, "served": served, "server": server}
 
 
-def server_status(base_url, api_key):
+def server_status(base_url, api_key) -> dict | None:
     """Memory and speculation from the server's `/status`, or None when it has none.
 
     Splash reports `memory_actual` (current and peak since the server started) and
@@ -149,7 +150,7 @@ def server_status(base_url, api_key):
         return None
     gib = 2 ** 30
 
-    def size(key):
+    def size(key) -> float | None:
         return round(mem[key] / gib, 1) if isinstance(mem.get(key), (int, float)) else None
     return {"current_gib": size("current_bytes"), "peak_gib_since_start": size("peak_bytes"),
             "draft_acceptance_since_start": (status.get("metrics") or {}).get(
@@ -157,7 +158,7 @@ def server_status(base_url, api_key):
             "active_requests": len(status.get("active_requests") or [])}
 
 
-def single_row(target, m):
+def single_row(target, m) -> dict:
     """One request's numbers, as the post's table has them."""
     uncached = m["prompt_tokens"] - m["cached_tokens"]
     ttft, decode = m["first"] - m["sent"], m["end"] - m["first"]
@@ -171,7 +172,7 @@ def single_row(target, m):
             "e2e_s": round(m["end"] - m["sent"], 2), "server": m["server"]}
 
 
-def batch_row(k, ms, single_tg):
+def batch_row(k, ms, single_tg) -> dict:
     """`k` requests sent together: total decode throughput over the shared decode window."""
     start = min(m["sent"] for m in ms)
     decode_window = max(m["end"] for m in ms) - min(m["first"] for m in ms)
@@ -186,11 +187,11 @@ def batch_row(k, ms, single_tg):
             "e2e_s": round(max(m["end"] for m in ms) - start, 2)}
 
 
-def concurrent(k, send):
+def concurrent(k, send) -> list:
     """Run `send()` on `k` threads at once; return the measurements in thread order."""
     out, errors = [None] * k, []
 
-    def work(i):
+    def work(i) -> None:
         try:
             out[i] = send()
         except Exception as e:  # recorded, never silently averaged in
@@ -206,7 +207,7 @@ def concurrent(k, send):
 
 
 def run_probe(config_dir, contexts=(4096, 16384, 65536), batch=(1, 2, 4), batch_context=256,
-              gen=128, log=print, batch_gen=None):
+              gen=128, log=print, batch_gen=None) -> dict:
     """Measure the config's default model; return the result dict."""
     config_dir = Path(config_dir)
     base_url, api_key, model = endpoint(config_dir)
@@ -246,23 +247,23 @@ def run_probe(config_dir, contexts=(4096, 16384, 65536), batch=(1, 2, 4), batch_
     return result
 
 
-def render(result):
+def render(result) -> str:
     """The result as two markdown tables, the post's shape."""
     from styre.summarize import table
 
-    def cell(v):
+    def cell(v) -> str:
         return "-" if v is None else f"{v:,}" if isinstance(v, int) else str(v)
     setup = result.get("setup") or {}
     m = result.get("model") or {}
     name = setup.get("name") or f"{m.get('provider')}/{m.get('id')}"
     lines = [f"# Probe: {name}", "",
              f"started {result['started']}, {result['gen']} tokens per request", ""]
-    def accepted(r):
+    def accepted(r) -> str:
         spec = (r.get("server") or {}).get("speculation") or {}
         drafted, ok = spec.get("drafted_tokens"), spec.get("accepted_draft_tokens")
         return f"{ok / drafted:.0%}" if drafted and ok is not None else "-"
 
-    def memory(r):
+    def memory(r) -> str:
         return cell((r.get("status") or {}).get("current_gib"))
     lines += [table(["Test", "Prompt", "TTFT ms", "TPOT ms", "pp t/s", "tg t/s", "E2E s",
                      "Draft accepted", "Mem GiB"],
@@ -285,11 +286,11 @@ def render(result):
     return "\n".join(lines) + "\n"
 
 
-def ints(text):
+def ints(text) -> tuple[int, ...]:
     return tuple(int(x) for x in text.split(",") if x.strip())
 
 
-def main(argv=None):
+def main(argv=None) -> int:
     import argparse
 
     ap = argparse.ArgumentParser(prog="probe", description=__doc__.strip().splitlines()[0])

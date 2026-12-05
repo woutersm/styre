@@ -39,7 +39,7 @@ REF_TIMEOUT = 900   # seconds allowed per reference-suite part
 CAP_HOURS = 3.0     # a design's styre run is stopped here and scored on what it committed
 
 
-def pi_config_dir(explicit=None):
+def pi_config_dir(explicit=None) -> Path:
     """The pi config directory a run uses, as a `Path`.
 
     `explicit` (a `--pi-config` value or a `pi_config` key in bench.json) wins; otherwise
@@ -49,7 +49,7 @@ def pi_config_dir(explicit=None):
                 or Path.home() / ".config" / "pi" / "styre").expanduser()
 
 
-def read_junit(path):
+def read_junit(path) -> list:
     """Return `[(id, passed), ...]` for every `<testcase>` in the file, in order.
 
     `id` is `"<classname>::<name>"`; `passed` is true when the testcase has no `failure`,
@@ -75,7 +75,7 @@ def read_junit(path):
     return cases
 
 
-def score(cases, keep_glob, expected_new, expected_keep):
+def score(cases, keep_glob, expected_new, expected_keep) -> dict:
     """Score reference `[(id, passed), ...]` cases; see the module docstring for the dict.
 
     Returns `{"new": [passed, total], "keep": [passed, total], "failing": [...],
@@ -101,7 +101,7 @@ def score(cases, keep_glob, expected_new, expected_keep):
     return result
 
 
-def run(args, cwd, shell=False, env=None, timeout=None, log=None, check=False):
+def run(args, cwd, shell=False, env=None, timeout=None, log=None, check=False) -> tuple[int, str]:
     """Run one command in `cwd`, appending its output to `log`; return (returncode, output).
 
     `args` is a list of words, or a single shell string when `shell` is set. `check` raises
@@ -133,14 +133,14 @@ def run(args, cwd, shell=False, env=None, timeout=None, log=None, check=False):
     return rc, text
 
 
-def styre_version(styre_cmd, cwd):
+def styre_version(styre_cmd, cwd) -> str | None:
     """The last word of `<styre> --version`, or None."""
     _, out = run(shlex.split(styre_cmd) + ["--version"], cwd=cwd)
     words = out.split()
     return words[-1] if words else None
 
 
-def read_model(config_dir):
+def read_model(config_dir) -> dict:
     """The default model's provider, id, base_url, contextWindow and thinkingLevel, each None
     when the config does not say. Read the same way `styre.config.context_window` does."""
     out = {"provider": None, "id": None, "base_url": None, "context_window": None, "thinking": None}
@@ -162,7 +162,7 @@ def read_model(config_dir):
     return out
 
 
-def read_setup(config_dir):
+def read_setup(config_dir) -> dict | None:
     """The config directory's `setup.json`: what the pi config cannot say (hardware, server,
     engine, quant, speculative decoding), written by hand once per setup. None when absent
     or unreadable. pi ignores the file."""
@@ -173,11 +173,11 @@ def read_setup(config_dir):
     return setup if isinstance(setup, dict) else None
 
 
-def _git(repo, *args, check=True):
+def _git(repo, *args, check=True) -> tuple[int, str]:
     return run(["git", *args], cwd=repo, check=check)
 
 
-def clone_source(repo):
+def clone_source(repo) -> str:
     """`repo` as `git clone` takes it: a URL (`https://...`, `git@host:owner/name`) as given,
     a local path with `~` expanded."""
     if "://" in repo or (":" in repo.split("/", 1)[0] and "@" in repo.split(":", 1)[0]):
@@ -185,7 +185,7 @@ def clone_source(repo):
     return str(Path(repo).expanduser())
 
 
-def clean_copy(repo_dir, design_dir, start):
+def clean_copy(repo_dir, design_dir, start) -> Path:
     """A clean copy of `start` with no history: clone, detach, re-init, one start commit, and
     styre's own excludes in `.git/info/exclude` so setup's dependency folders never dirty it.
     Returns the copy path."""
@@ -205,7 +205,7 @@ def clean_copy(repo_dir, design_dir, start):
     return repo
 
 
-def copy_design(design, design_dir, repo, variant):
+def copy_design(design, design_dir, repo, variant) -> None:
     """Copy `designs[variant]` over `design_path`; commit it when that changed the tree."""
     src = design_dir / design["designs"][variant]
     (repo / design["design_path"]).parent.mkdir(parents=True, exist_ok=True)
@@ -215,7 +215,7 @@ def copy_design(design, design_dir, repo, variant):
         _git(repo, "commit", "--quiet", "-m", f"bench: {variant} design")
 
 
-def do_setup(design, repo, setup_log):
+def do_setup(design, repo, setup_log) -> str | None:
     """Run each `setup` command in the copy. Return a one-sentence error, or None when clean."""
     for cmd in design.get("setup") or []:
         rc, _ = run(cmd, cwd=repo, shell=True, log=setup_log)
@@ -226,7 +226,7 @@ def do_setup(design, repo, setup_log):
     return None
 
 
-def process_groups(pid):
+def process_groups(pid) -> set[int]:
     """The process groups of `pid` and all its descendants. styre starts pi and each gate in a
     session of its own, so killing styre's group alone would leave pi running."""
     out = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,pgid="], capture_output=True,
@@ -243,7 +243,7 @@ def process_groups(pid):
     return {pgid for p, _, pgid in rows if p in tree} - {os.getpgrp()}
 
 
-def kill_tree(pid, grace=5):
+def kill_tree(pid, grace=5) -> None:
     """SIGTERM every process group under `pid`, then SIGKILL what is left after `grace` s."""
     groups = process_groups(pid)
     for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -256,7 +256,8 @@ def kill_tree(pid, grace=5):
             time.sleep(grace)
 
 
-def do_run(design, repo, styre_cmd, config_dir, styre_log, cap_hours=CAP_HOURS):
+def do_run(design, repo, styre_cmd, config_dir, styre_log,
+           cap_hours=CAP_HOURS) -> tuple[int | None, float, bool]:
     """Run `<styre> run <design_path>` in the copy, at most `cap_hours`.
 
     Returns (exit_code, hours, capped). A run past the cap is killed, styre, pi and gates
@@ -280,7 +281,8 @@ def do_run(design, repo, styre_cmd, config_dir, styre_log, cap_hours=CAP_HOURS):
     return rc, round((time.time() - started) / 3600, 2), capped
 
 
-def do_plan(design, repo, styre_cmd, config_dir, plan_log, cap_hours=CAP_HOURS):
+def do_plan(design, repo, styre_cmd, config_dir, plan_log,
+            cap_hours=CAP_HOURS) -> tuple[int | None, float]:
     """Run `<styre> plan <design_path>` in the copy, at most `cap_hours`. Returns the exit
     code, or None when the call hit the cap. The plan's own time is the run's `plan_hours`."""
     env = {**os.environ, "STYRE_PI_CONFIG_DIR": str(config_dir), "NO_COLOR": "1"}
@@ -309,7 +311,7 @@ LIMIT_PROBE = ["-p", "--model", "haiku", "--output-format", "stream-json", "--ve
                "--max-turns", "1", "--tools", "", "--no-session-persistence"]
 
 
-def read_limits(timeout=120):
+def read_limits(timeout=120) -> dict | None:
     """The Claude subscription's limit windows now, as {window: (utilization, resets_at)}
     with utilization a fraction, from one probe call. None when the call fails or streams no
     rate_limit_event (an API-key account has none)."""
@@ -335,7 +337,7 @@ def read_limits(timeout=120):
     return limits or None
 
 
-def limits_used(before, after):
+def limits_used(before, after) -> dict | None:
     """The `limits` block: each window's utilization before and after, and the difference
     as `used`; `used` is None when the window reset in between, so the two do not compare."""
     if not before or not after:
@@ -346,7 +348,7 @@ def limits_used(before, after):
             for name in before if name in after}
 
 
-def last_output_line(log):
+def last_output_line(log) -> str | None:
     """The last non-blank line of a log file, or None when it has none."""
     try:
         lines = [line.rstrip() for line in log.read_text(encoding="utf-8").splitlines()
@@ -356,7 +358,7 @@ def last_output_line(log):
     return lines[-1] if lines else None
 
 
-def latest_id(repo):
+def latest_id(repo) -> str | None:
     """The run id `.styre/latest.txt` names in a copy, or None when the file has none."""
     path = repo / ".styre" / "latest.txt"
     if not path.exists():
@@ -365,7 +367,7 @@ def latest_id(repo):
     return name or None
 
 
-def frontier_of(summary):
+def frontier_of(summary) -> dict | None:
     """The `frontier` block: the sums of the plan run's `model_call` events, or None when
     the plan made no frontier call. `tokens_in` and `tokens_out` are what the report's
     `Frontier tok` column shows together."""
@@ -378,7 +380,7 @@ def frontier_of(summary):
             "cost_usd": sum(c.get("cost_usd") or 0 for c in calls)}
 
 
-def read_run(summary, run_root):
+def read_run(summary, run_root) -> tuple:
     """`committed`, `stopped` and `served` from one collected run, each None when absent."""
     from styre.summarize import read_events
 
@@ -397,7 +399,7 @@ def read_run(summary, run_root):
     return committed, stopped, served
 
 
-def do_reference(design, design_dir, repo, junit_dir):
+def do_reference(design, design_dir, repo, junit_dir) -> tuple[dict, list]:
     """Run the reference suite's parts in the copy; return the score dict and the parts list."""
     ref = design.get("reference") or {}
     keep_glob = ref.get("keep", "test_keep_*")
@@ -417,7 +419,7 @@ def do_reference(design, design_dir, repo, junit_dir):
     return score(cases, keep_glob, new, keep), parts
 
 
-def usage_of(summary):
+def usage_of(summary) -> dict:
     """The `usage` block: every metric summed over phases, `peak` the largest."""
     usage = {k: 0 for k in ("requests", "input", "cache_read", "output", "peak",
                             "prefill_seconds", "decode_seconds", "agent_seconds", "gate_seconds")}
@@ -435,7 +437,7 @@ def usage_of(summary):
     return usage
 
 
-def keep_run(repo, result_dir):
+def keep_run(repo, result_dir) -> None:
     """Keep what a finished copy is read for: its commits as `repo.bundle` and its `.styre/`."""
     if (repo / ".git").is_dir():
         _git(repo, "bundle", "create", "--quiet", str(result_dir / "repo.bundle"), "--all",
@@ -445,7 +447,7 @@ def keep_run(repo, result_dir):
 
 
 def run_bench(design_dir, variant, styre_cmd, out, pi_config=None, label=None,
-              cap_hours=CAP_HOURS, plan=False):
+              cap_hours=CAP_HOURS, plan=False) -> dict:
     """Run one benchmark design end to end and write `result.json`. Returns the result dict.
 
     `pi_config` (the pi config directory the run uses) and `label` (free text for what the
@@ -540,7 +542,7 @@ def run_bench(design_dir, variant, styre_cmd, out, pi_config=None, label=None,
     return result
 
 
-def main(argv=None):
+def main(argv=None) -> int:
     """Run one benchmark design and print one summary line; return 0 when `error` is null."""
     import argparse
 

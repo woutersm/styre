@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -24,7 +25,7 @@ from styre.state import read_state
 RED_GATES_WORTH_A_LOOK = 3
 
 
-def read_jsonl(path):
+def read_jsonl(path) -> Iterator[dict]:
     """Yield the JSON objects in a file, skipping anything unparseable. A half-written last
     line is normal: the file is appended to while a run is in flight."""
     if not path or not path.exists():
@@ -39,7 +40,7 @@ def read_jsonl(path):
                 yield obj
 
 
-def read_stamped_events(path):
+def read_stamped_events(path) -> Iterator[tuple[datetime | None, dict]]:
     """Yield `(ts, event)` pairs from one phase's events file.
 
     Each line is `{"ts": ..., "line": raw}`: our own arrival timestamp wrapped around pi's
@@ -58,7 +59,7 @@ def read_stamped_events(path):
             yield parse_ts(wrapper.get("ts")), event
 
 
-def read_events(path):
+def read_events(path) -> Iterator[dict]:
     """Yield pi's events from one phase's events file, dropping the arrival stamp.
 
     Use `read_stamped_events` instead when a duration is needed: the stamp is the only
@@ -69,7 +70,7 @@ def read_events(path):
         yield event
 
 
-def final_usage(path):
+def final_usage(path) -> dict | None:
     """The usage block of the last `message_end` in a phase's events file, or None."""
     last = None
     for e in read_events(path):
@@ -80,7 +81,7 @@ def final_usage(path):
     return last
 
 
-def parse_ts(text):
+def parse_ts(text) -> datetime | None:
     try:
         return datetime.fromisoformat(text)
     except (TypeError, ValueError):
@@ -123,7 +124,7 @@ class Usage:
     decode_seconds: float = 0.0    # first streamed event to request end, summed
     timed: int = 0                 # requests whose prefill and decode were both measured
 
-    def add(self, usage, content=None, prefill=None, decode=None):
+    def add(self, usage, content=None, prefill=None, decode=None) -> None:
         """One `message_end`'s usage block. Every call counts one request; `input` is
         summed like `output`; the timings are added only when both are given."""
         self.requests += 1
@@ -141,14 +142,14 @@ class Usage:
             self.reasoning = (self.reasoning or 0) + thought
 
     @property
-    def cache_hit(self):
+    def cache_hit(self) -> float | None:
         """The share of prompt tokens the model took from its cache, or None when there
         were no prompt tokens at all (which is not a 0% hit rate)."""
         prompt = self.input + self.cache_read
         return self.cache_read / prompt if prompt else None
 
 
-def thinking_tokens(usage, content=None):
+def thinking_tokens(usage, content=None) -> int | None:
     """The thinking tokens in one assistant message, or None when nothing says.
 
     The provider's `usage.reasoning` when it can back it; otherwise the message's output split
@@ -205,11 +206,11 @@ class Phase:
     # or ("split", reason, [part titles]) for an advice that split the phase
 
     @property
-    def name(self):
+    def name(self) -> str:
         return self.title or f"Phase {self.n}"
 
     @property
-    def problems(self):
+    def problems(self) -> bool:
         """Worth reading about afterwards. A phase that committed cleanly but corrected
         itself several times counts: that gap is the clearest sign of a criterion the design
         states less plainly than its gate enforces, and it is invisible in the table."""
@@ -236,15 +237,15 @@ class Run:
     missing: list[str] = field(default_factory=list)
 
     @property
-    def first(self):
+    def first(self) -> dict:
         return self.starts[0] if self.starts else {}
 
     @property
-    def last(self):
+    def last(self) -> dict:
         return self.ends[-1] if self.ends else {}
 
 
-def phase_of(events, n):
+def phase_of(events, n) -> Phase:
     """The Phase for n, created on first mention. Phases appear in the order they ran."""
     for phase in events:
         if phase.n == n:
@@ -254,7 +255,7 @@ def phase_of(events, n):
     return phase
 
 
-def read_timeline(run, summary):
+def read_timeline(run, summary) -> None:
     """Fold `timeline.jsonl` into the summary. It is the spine: durations, return codes and
     the commit sha all come from here, measured by the orchestrator rather than reported."""
     after_review = False  # the review's fix phase is the phase that runs after it
@@ -314,7 +315,7 @@ def read_timeline(run, summary):
             phase.unmet = list(e.get("unmet_criteria") or [])
 
 
-def read_phase_events(run, phase):
+def read_phase_events(run, phase) -> None:
     """Fold one phase's pi events in: token usage, and tool calls that came back an error.
 
     A request is an assistant `message_start`, the `message_update` events it streams and a
@@ -339,7 +340,7 @@ def read_phase_events(run, phase):
             usage = message.get("usage")
             if isinstance(usage, dict) and message.get("role") == "assistant":
                 prefill = decode = None
-                if None not in (start_stamp, first_update_stamp, ts):
+                if start_stamp is not None and first_update_stamp is not None and ts is not None:
                     prefill = (first_update_stamp - start_stamp).total_seconds()
                     decode = (ts - first_update_stamp).total_seconds()
                 phase.usage.add(usage, message.get("content"), prefill, decode)
@@ -362,7 +363,7 @@ def read_phase_events(run, phase):
                 phase.compactions_failed.append(e["errorMessage"])
 
 
-def read_state_files(run, summary):
+def read_state_files(run, summary) -> None:
     """The agent's own account, used only where the timeline is silent — a phase killed
     before it could write a phase_end still left a state file behind."""
     for path in sorted(run.root.glob("phase*.state.json")):
@@ -383,7 +384,7 @@ def read_state_files(run, summary):
             phase.self_rounds = state.get("fix_rounds_self")
 
 
-def collect(run):
+def collect(run) -> Run:
     """Read a run directory into a Run. Missing files are recorded, not raised."""
     summary = Run(id=run.id)
     if not run.timeline.exists():
@@ -404,13 +405,13 @@ def collect(run):
     return summary
 
 
-def oneline(text, limit=200):
+def oneline(text, limit=200) -> str:
     """Flatten a multi-line report onto one line. The full text is in the phase log."""
     flat = " ".join((text or "").split())
     return flat if len(flat) <= limit else flat[:limit - 1] + "…"
 
 
-def unique(items):
+def unique(items) -> list[tuple]:
     """(item, times) in first-seen order: the same gate or guard failure recurs every fix
     round, and listing it three times says no more than listing it once with a count."""
     counts = {}
@@ -419,21 +420,21 @@ def unique(items):
     return list(counts.items())
 
 
-def minutes(seconds, measured=True):
+def minutes(seconds, measured=True) -> str:
     """Minutes to one decimal. `-` means nothing was measured, which is not `0.0`."""
     return f"{seconds / 60:.1f}" if measured else "-"
 
 
-def count(n):
+def count(n) -> str:
     return "n/a" if n is None else f"{n:,}"
 
 
-def rate_cell(tokens, seconds):
+def rate_cell(tokens, seconds) -> str:
     """Tokens per second to one decimal, or `-` when no time was measured."""
     return f"{tokens / seconds:.1f}" if tokens and seconds else "-"
 
 
-def thinking_cell(usage):
+def thinking_cell(usage) -> str:
     """Thinking tokens with their share of the output: on a local model it is most of it."""
     if usage.reasoning is None:
         return "n/a"
@@ -441,18 +442,18 @@ def thinking_cell(usage):
     return f"{usage.reasoning:,}{share}"
 
 
-def table(header, rows):
+def table(header, rows) -> str:
     """A markdown table, padded so it is also readable as plain text in a terminal."""
     widths = [max(len(str(r[i])) for r in [header, *rows]) for i in range(len(header))]
 
-    def line(cells):
+    def line(cells) -> str:
         return "| " + " | ".join(str(c).ljust(w) for c, w in zip(cells, widths)) + " |"
 
     return "\n".join([line(header), "|" + "|".join("-" * (w + 2) for w in widths) + "|",
                       *(line(r) for r in rows)])
 
 
-def header_lines(summary):
+def header_lines(summary) -> list[str]:
     first, last = summary.first, summary.last
     # The design and branch are where the run began; the versions are what it last ran on,
     # since a run resumed over days may have been upgraded between invocations.
@@ -484,7 +485,7 @@ def header_lines(summary):
     return out
 
 
-def phase_table(summary):
+def phase_table(summary) -> list[str]:
     rows = []
     for p in summary.phases:
         rows.append([p.n, p.name, "committed (patch)" if p.patched else p.status or "?",
@@ -522,13 +523,13 @@ def phase_table(summary):
             "same as none."]
 
 
-def cache_hit_cell(usage):
+def cache_hit_cell(usage) -> str:
     """The `Cache hit` cell: the share of prompt tokens taken from the cache, or a dash
     when there were no prompt tokens at all (which is not a 0% hit rate)."""
     return "-" if usage.cache_hit is None else f"{usage.cache_hit:.1%}"
 
 
-def model_time_table(summary):
+def model_time_table(summary) -> list[str]:
     """The `## Model time` section: what the model itself spent, per phase and in total.
 
     Returns the section's lines. `Cache hit` is the share of prompt tokens the model took
@@ -573,12 +574,12 @@ def model_time_table(summary):
             "the host managed on this workload, not its peak."]
 
 
-def cost_cell(cost):
+def cost_cell(cost) -> str:
     """A cost column to two places; `$0.00` is a real answer, so it is never a dash."""
     return f"${cost:,.2f}"
 
 
-def model_call_lines(summary):
+def model_call_lines(summary) -> list[str]:
     """The `## Model calls` section: the frontier roles' `claude -p` calls, one row per role.
 
     Written only when the timeline has `model_call` events — a run with none has no
@@ -591,7 +592,7 @@ def model_call_lines(summary):
     if not roles:
         return []
 
-    def row(label, calls):
+    def row(label, calls) -> list:
         failed = sum(1 for c in calls if not c.get("ok"))
         tokens_in = sum(c.get("tokens_in") or 0 for c in calls)
         cached = sum(c.get("cached_in") or 0 for c in calls)
@@ -614,7 +615,7 @@ def model_call_lines(summary):
             "what the failure cost. The minutes are the run's wall-clock seconds per call."]
 
 
-def where_to_look(summary):
+def where_to_look(summary) -> list[str]:
     """The part worth reading first: everything that did not go straight through."""
     if not summary.phases:
         return []
@@ -681,7 +682,7 @@ def where_to_look(summary):
     return out
 
 
-def review_lines(summary):
+def review_lines(summary) -> list[str]:
     """The `## Review` section, after `## Model calls`: one line per finding, or nothing
     when the run was never reviewed (no `review` event). A proven finding is `fixed in
     Phase N` only when the run's fix phase committed; a fix phase that stopped leaves it
@@ -711,7 +712,7 @@ def review_lines(summary):
     return out
 
 
-def render(summary):
+def render(summary) -> str:
     """The whole summary as text. Markdown, but meant to read fine in a terminal.
 
     A run without phases — the run of a `styre plan` — keeps its header and its
@@ -724,14 +725,14 @@ def render(summary):
     return "\n\n".join("\n".join(b).strip("\n") for b in blocks if b).rstrip() + "\n"
 
 
-def summarize(run):
+def summarize(run) -> str:
     """Summarise a run directory: write `summary.md` into it and return the text."""
     text = render(collect(run))
     (run.root / "summary.md").write_text(text, encoding="utf-8")
     return text
 
 
-def _phase_cells(p):
+def _phase_cells(p) -> list[str]:
     """One phase's compare-row cells, in the compare table's column order.
 
     Formatted the way the summary formats them; None values read as a dash or `-` the way
@@ -749,7 +750,7 @@ def _phase_cells(p):
             minutes(u.decode_seconds, u.timed)]
 
 
-def _run_total_cells(run):
+def _run_total_cells(run) -> list[str]:
     """The compare table's total row for one run: sums, except Peak ctx (the larger peak) and
     Cache hit (over the summed prompt tokens)."""
     u = Usage()
@@ -774,7 +775,7 @@ def _run_total_cells(run):
             minutes(u.decode_seconds, u.timed)]
 
 
-def compare(a, b):
+def compare(a, b) -> str:
     """Two runs side by side: one row per phase, every cell `<A value> → <B value>`, with a
     dash where a side has no such phase. Returns the markdown; it writes no file, the CLI
     prints it."""
@@ -795,7 +796,7 @@ def compare(a, b):
         pa, pb = by_a.get(n), by_b.get(n)
         cells_a = _phase_cells(pa) if pa else dash
         cells_b = _phase_cells(pb) if pb else dash
-        title = (pb.title if pb is not None else pa.title) or f"Phase {n}"
+        title = (pb or by_a[n]).title or f"Phase {n}"
         rows.append([str(n), title] + [f"{x} → {y}" for x, y in zip(cells_a, cells_b)])
     rows.append(["", "total"] + [f"{x} → {y}"
                                  for x, y in zip(_run_total_cells(a), _run_total_cells(b))])
@@ -808,7 +809,7 @@ def compare(a, b):
     return "\n".join(out).rstrip() + "\n"
 
 
-def repo_history(runs_dir):
+def repo_history(runs_dir) -> list[tuple[str, Phase]]:
     """Every phase any run in this repository has left events for, as
     (run id, Phase) pairs, oldest run first. For `check`: what phases here have cost, so a
     new design is judged against this repository's own numbers rather than another's."""
@@ -821,7 +822,7 @@ def repo_history(runs_dir):
     return out
 
 
-def history_lines(history, budget):
+def history_lines(history, budget) -> list[str]:
     """`check`'s account of `repo_history`: how big phases here got, and which passed the
     context budget a step now has."""
     if not history:

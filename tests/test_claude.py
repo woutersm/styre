@@ -281,7 +281,7 @@ def test_deadline_defaults_to_frontier_timeout(monkeypatch, tmp_path, fake_claud
     timeline = Timeline(tmp_path / "timeline.jsonl")
     result = claude.call("plan", "p", SCHEMA, (), cwd=str(tmp_path),
                          timeline=timeline, log_dir=tmp_path / "logs")
-    assert "5s" in result.error
+    assert "5s" in (result.error or "")
     event = read_event(tmp_path / "timeline.jsonl")
     assert event["ok"] is False
 

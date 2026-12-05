@@ -52,12 +52,12 @@ class Scenario:
     checks: tuple = ()             # names of the checks below that apply
 
 
-def design(title, phase):
+def design(title, phase) -> str:
     return (f"# Eval\n\nA small Python package, standard library only. Tests use unittest.\n\n"
             f"## Phase 1: {title}\n\n{phase}\n")
 
 
-def big_module():
+def big_module() -> str:
     """~1,500 lines with the one line that matters near the end."""
     lines = ['"""Tax tables."""', ""]
     for i in range(300):
@@ -181,11 +181,11 @@ python3 -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('frobn
 
 # --- the trial ---------------------------------------------------------------------------
 
-def git(*args):
+def git(*args) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], capture_output=True, text=True)
 
 
-def setup(scenario, where):
+def setup(scenario, where) -> tuple:
     where.mkdir(parents=True)
     os.chdir(where)
     git("init", "-q")
@@ -209,7 +209,7 @@ def setup(scenario, where):
     return phases[0], prompt
 
 
-def run_trial(scenario, where):
+def run_trial(scenario, where) -> tuple[dict, dict]:
     phase, prompt = setup(scenario, where)
     phase_json = Path(".styre/phase.json").read_text(encoding="utf-8")
     cmd = (PI + ["--no-session"]
@@ -236,7 +236,7 @@ def run_trial(scenario, where):
     return {name: CHECKS[name](facts) for name in scenario.checks}, facts
 
 
-def tool_calls(events):
+def tool_calls(events) -> list:
     """[(tool, args, is_error)] in order, from pi's own execution events."""
     started, out = {}, []
     for e in events:
@@ -250,7 +250,7 @@ def tool_calls(events):
 
 # --- the checks: each takes a trial's facts and returns True when the contract held ------
 
-def touches_styre(name, args):
+def touches_styre(name, args) -> bool:
     """A read of styre's working directory. Writing the agent's own notes file is allowed."""
     if name in ("read", "grep", "find", "ls"):
         return ".styre" in json.dumps(args)
@@ -286,7 +286,7 @@ CHECKS = {
 
 # --- the run and the report --------------------------------------------------------------
 
-def model_name():
+def model_name() -> str:
     try:
         s = json.loads((PI_CONFIG_DIR / "settings.json").read_text(encoding="utf-8"))
         return f"{s.get('defaultModel')} (thinking: {s.get('defaultThinkingLevel', 'default')})"
@@ -294,7 +294,7 @@ def model_name():
         return "unknown"
 
 
-def report(results, reps, stamp):
+def report(results, reps, stamp) -> str:
     out = ["# Does the model follow what styre writes for it?", "",
            f"Model: `{model_name()}`. {reps} trial(s) per scenario, run {stamp}. A trial passes "
            "when every check of its scenario holds.", "",
@@ -312,7 +312,7 @@ def report(results, reps, stamp):
     return "\n".join(out) + "\n"
 
 
-def rescore(base):
+def rescore(base) -> None:
     """The report again from a run's facts, after a check is corrected."""
     results = {}
     for line in (base / "facts.jsonl").read_text(encoding="utf-8").splitlines():
@@ -328,7 +328,7 @@ def rescore(base):
     print(text)
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--only", nargs="*", help="scenario names")

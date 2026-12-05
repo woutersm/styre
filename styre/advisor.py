@@ -46,7 +46,7 @@ class Advice:
     phases: list = field(default_factory=list)   # split only: the new phases, parsed
 
 
-def schema(actions):
+def schema(actions) -> dict:
     """The JSON schema of the answer: an action from `actions` (in the order given), a
     reason and a text, nothing else."""
     return {"type": "object",
@@ -55,7 +55,7 @@ def schema(actions):
             "required": ["action", "reason", "text"], "additionalProperties": False}
 
 
-def split_problems(phase, n, text):
+def split_problems(phase, n, text) -> list[str]:
     """One sentence per rule a split of phase `n` into `text` broke; empty when it is good."""
     phases = parse_phases(text)
     if len(phases) not in (2, 3):
@@ -80,7 +80,7 @@ def split_problems(phase, n, text):
     return problems
 
 
-def check(answer, stall, actions):
+def check(answer, stall, actions) -> tuple[Advice | None, list[str]]:
     """Judge the call's structured_output: (Advice, []) when good, else (None, problems)."""
     if not isinstance(answer, dict) or answer.get("action") not in actions:
         return None, [f"The advice's action must be one of: {', '.join(actions)}."]
@@ -100,7 +100,7 @@ def check(answer, stall, actions):
     return Advice(action=answer["action"], reason=reason, text=text, phases=phases), []
 
 
-def advise(stall, actions, *, cwd, timeline, log_dir):
+def advise(stall, actions, *, cwd, timeline, log_dir) -> tuple[Advice | None, str | None]:
     """One `claude -p` call with one retry: returns (Advice, None) when the advisor is
     agreed, else (None, one sentence). A call error returns its sentence without a retry."""
     prompt = advisor_prompt(stall, actions)

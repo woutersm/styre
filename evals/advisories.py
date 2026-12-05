@@ -20,6 +20,7 @@ import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -37,11 +38,11 @@ KINDS = [
 ]
 
 
-def git(repo, *args):
+def git(repo, *args) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True).stdout
 
 
-def find_design(repo, path, sha16):
+def find_design(repo, path, sha16) -> tuple[str | None, str | None]:
     """The design text whose sha256 starts with `sha16`, and the commit that holds it."""
     for commit in git(repo, "log", "--all", "--format=%H", "--", path).split():
         text = git(repo, "show", f"{commit}:{path}")
@@ -50,7 +51,7 @@ def find_design(repo, path, sha16):
     return None, None
 
 
-def flagged(text, design_path):
+def flagged(text, design_path) -> tuple[dict, int]:
     """{kind: set of phase numbers} for one design."""
     phases = parse_phases(text)
     out = defaultdict(set)
@@ -68,7 +69,7 @@ def flagged(text, design_path):
     return out, len(phases)
 
 
-def outcomes(run_root):
+def outcomes(run_root) -> dict:
     """{phase: (trouble, stopped, infra_only, peak)} for one run directory, from its timeline."""
     events = [json.loads(line) for line in (run_root / "timeline.jsonl").read_text().splitlines()
               if line.strip()]
@@ -89,9 +90,10 @@ def outcomes(run_root):
             for n, s in seen.items()}
 
 
-def main(repo):
+def main(repo) -> None:
     repo = Path(repo).expanduser().resolve()
-    designs = {}   # (path, sha16) -> {"text", "commit", "phases": {n: [trouble, stopped, peak]}}
+    # (path, sha16) -> {"text", "commit", "phases": {n: [trouble, stopped, peak]}}
+    designs: dict[tuple, dict[str, Any]] = {}
     skipped = []
     for run_root in sorted((repo / ".styre" / "runs").iterdir()):
         timeline = run_root / "timeline.jsonl"
@@ -123,11 +125,11 @@ def main(repo):
     print(report(rows, skipped, len(designs)))
 
 
-def ratio(a, b):
+def ratio(a, b) -> str:
     return f"{a}/{b} ({100 * a / b:.0f}%)" if b else "–"
 
 
-def report(rows, skipped, n_designs):
+def report(rows, skipped, n_designs) -> str:
     total = len(rows)
     bad = sum(1 for r in rows if r[2])
     stopped = sum(1 for r in rows if r[3])

@@ -28,6 +28,7 @@ from styre.gitops import (
     phase_commits,
 )
 from styre.rundir import (
+    RunDir,
     latest_run,
     new_run,
     open_run,
@@ -39,7 +40,7 @@ class PreflightError(Exception):
     """A condition that stops the run before any phase starts."""
 
 
-def open_run_dir(opts, design_path):
+def open_run_dir(opts, design_path) -> RunDir:
     """Pick the directory this run writes into: a new one, the one --run-id names, or, when
     resuming, the latest. Raises PreflightError if --run-id names nothing."""
     if opts.run_id:
@@ -50,7 +51,7 @@ def open_run_dir(opts, design_path):
     if opts.from_phase > 1:
         run = latest_run()
         if run is not None and run_design(run) == Path(design_path).as_posix():
-            return open_run(run.id)
+            return open_run(run.id) or new_run()
         # Only a run of the same design is continued. Resuming into the latest run whatever it
         # ran mixed two designs' phases in one directory: on 2026-09-28 the sources design's
         # phases 2 and 3 appended to the web-edit run's phase2/phase3 event files, and every
@@ -62,7 +63,7 @@ def open_run_dir(opts, design_path):
     return new_run()
 
 
-def run_design(run):
+def run_design(run) -> str | None:
     """The design a run directory was started with, as its first run_start recorded it."""
     for e in read_jsonl(run.timeline):
         if e.get("event") == "run_start":
@@ -70,7 +71,7 @@ def run_design(run):
     return None
 
 
-def preflight(design_path, opts):
+def preflight(design_path, opts) -> RunDir:
     """Check the environment, prepare the repository, and return the run directory.
 
     Raises PreflightError with a message meant for the user.

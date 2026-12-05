@@ -741,3 +741,25 @@ def test_bench_plan_at_the_cap_records_it_and_skips_the_run(monkeypatch, tmp_pat
     assert result["error"] == "styre plan stopped at the 0.000555556 h cap"
     assert result["run_id"] is None and result["hours"] is None  # the brief was not run
 
+
+
+def test_the_score_weighs_every_task_the_same_and_gives_a_range_over_repeated_runs(tmp_path):
+    # A task with 100 tests and one with 10: summed, the large one decides the total.
+    paths = [mk_result(tmp_path, "big1", design="big", new=[90, 100]),
+             mk_result(tmp_path, "big2", design="big", new=[100, 100]),
+             mk_result(tmp_path, "small1", design="small", new=[5, 10]),
+             mk_result(tmp_path, "small2", design="small", new=[7, 10])]
+    results = [json.loads(p.read_text()) for p in paths]
+    score = bench_report.score(results)
+    assert score is not None
+    mean, low, high, tasks, runs = score
+    assert (round(mean, 3), round(low, 3), round(high, 3), tasks, runs) == (0.775, 0.7, 0.85, 2, 2)
+    text = report(tmp_path, *paths)
+    assert "Score: 77.5% (70.0% to 85.0%), the mean over 2 tasks of 2 runs each." in text
+
+
+def test_a_score_from_one_run_each_has_no_range_and_a_failed_run_scores_zero(tmp_path):
+    a = mk_result(tmp_path, "a", design="a", new=[8, 10])
+    b = mk_result(tmp_path, "b", design="b", new=[4, 10], error="the setup failed")
+    text = report(tmp_path, a, b)
+    assert "Score: 40.0%, the mean over 2 tasks of one run each, so no range." in text

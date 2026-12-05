@@ -4,10 +4,12 @@ The agent's own account of its work is never the arbiter, but a missing, mangled
 self-contradictory state file is still a phase failure — `DONE` alongside a non-empty
 `unmet_criteria` most of all.
 """
+from __future__ import annotations
+
 import json
 
 
-def read_state(path):
+def read_state(path) -> dict | None:
     """Read a phase's state file. Returns None if missing or unparseable, so a mangled file is
     a phase failure rather than a crash."""
     try:
@@ -17,7 +19,7 @@ def read_state(path):
     return state if isinstance(state, dict) else None
 
 
-def state_problem(state):
+def state_problem(state) -> str | None:
     """Return a reason the phase should not be accepted, or None."""
     if state is None:
         return "no state file written, or it was not valid JSON"

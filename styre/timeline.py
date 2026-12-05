@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -19,10 +20,10 @@ from datetime import datetime
 class Timeline:
     """Appends timestamped events to one file."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None) -> None:
         self.path = path
 
-    def event(self, event, **fields):
+    def event(self, event, **fields) -> dict:
         """Append one event. `fields` may include a `kind` naming what the event recorded
         (a run of kind `plan` or `run`); the record's `event` key always keeps the type.
         Returns the record, so a caller can log and inspect in one step."""
@@ -33,7 +34,7 @@ class Timeline:
         return record
 
     @contextmanager
-    def span(self, event, **fields):
+    def span(self, event, **fields) -> Generator[dict, None, None]:
         """Emit `<kind>_start` now and `<kind>_end` with a duration when the block ends.
 
         The dict yielded is merged into the end event, which is how a caller reports the

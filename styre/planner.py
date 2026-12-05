@@ -19,12 +19,12 @@ PLAN_SCHEMA = {"type": "object", "properties": {"design": {"type": "string"}},
 MAX_PHASE_PROMPT = 40_000
 
 
-def _lines(text):
+def _lines(text) -> list[str]:
     """The document's stripped, non-blank lines, in order."""
     return [ln.strip() for ln in text.splitlines() if ln.strip()]
 
 
-def _dropped(brief_lines, planned_lines):
+def _dropped(brief_lines, planned_lines) -> list[str]:
     """The brief's lines absent from the planned ones, in order (duplicates kept once)."""
     have = set(planned_lines)
     seen, out = set(), []
@@ -35,7 +35,7 @@ def _dropped(brief_lines, planned_lines):
     return out
 
 
-def problems(brief, planned):
+def problems(brief, planned) -> list[str]:
     """One sentence per rule the planned design broke; empty when it is good."""
     out = []
     bph, pph = parse_phases(brief), parse_phases(planned)

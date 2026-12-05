@@ -79,7 +79,7 @@ def test_check_accepts_a_good_amend():
 def test_check_accepts_a_stop_with_no_text():
     advice, problems = check({"action": "stop", "reason": "The design is wrong.", "text": ""},
                              stall(), ["amend", "stop"])
-    assert problems == [] and advice.action == "stop"
+    assert problems == [] and advice is not None and advice.action == "stop"
 
 
 def test_check_refuses_an_answer_that_is_not_a_dict():
@@ -111,7 +111,7 @@ def test_check_refuses_an_empty_text_for_amend_split_and_patch():
 def test_check_parses_a_good_split():
     advice, problems = check({"action": "split", "reason": "Too big.", "text": FIRST + LAST},
                              stall(), list(ACTIONS))
-    assert problems == []
+    assert problems == [] and advice is not None
     assert [p.title for p in advice.phases] == ["Phase 3.1: The first half", "Phase 3.2: The second half"]
 
 

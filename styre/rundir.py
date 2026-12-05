@@ -29,7 +29,7 @@ INBOX_PROGRESS = WORK / "progress.md"
 PHASE_INFO = WORK / "phase.json"
 
 
-def inbox_state(n):
+def inbox_state(n) -> Path:
     """Where the agent writes phase n's state file. Named in AGENTS.md, so it does not move."""
     return WORK / f"phase{n}.state.json"
 
@@ -41,66 +41,66 @@ class RunDir:
     root: Path
 
     @property
-    def id(self):
+    def id(self) -> str:
         return self.root.name
 
-    def prompt(self, n):
+    def prompt(self, n) -> Path:
         return self.root / f"phase{n}.prompt.md"
 
-    def fix(self, n, round_):
+    def fix(self, n, round_) -> Path:
         return self.root / f"phase{n}.fix{round_}.md"
 
-    def advice(self, n):
+    def advice(self, n) -> Path:
         """The advisor's answer, added to a stalled phase's prompt when it runs again."""
         return self.root / f"phase{n}.advice.md"
 
-    def split(self, n, k):
+    def split(self, n, k) -> Path:
         """Part k's builder prompt: the stalled phase n split into 2 or 3 parts, this run only."""
         return self.root / f"phase{n}.split{k}.md"
 
-    def relay(self, n, k):
+    def relay(self, n, k) -> Path:
         """The prompt for phase n's k-th fresh start after its context outgrew the threshold."""
         return self.root / f"phase{n}.relay{k}.md"
 
-    def handoff(self, n, k):
+    def handoff(self, n, k) -> Path:
         """The prompt that asks phase n's k-th stopped step to write its progress file."""
         return self.root / f"phase{n}.handoff{k}.md"
 
-    def progress(self, n):
+    def progress(self, n) -> Path:
         """The agent's progress file for phase n, as it stood after the latest step."""
         return self.root / f"phase{n}.progress.md"
 
-    def log(self, n):
+    def log(self, n) -> Path:
         return self.root / "logs" / f"phase{n}.log"
 
-    def events(self, n):
+    def events(self, n) -> Path:
         return self.root / "logs" / f"phase{n}.events.jsonl"
 
-    def sessions(self, n):
+    def sessions(self, n) -> Path:
         """Where pi saves phase n's own session files, one per step it runs."""
         return self.root / "sessions" / f"phase{n}"
 
-    def state(self, n):
+    def state(self, n) -> Path:
         return self.root / f"phase{n}.state.json"
 
-    def notes(self, n):
+    def notes(self, n) -> Path:
         # Per phase, not one overwritten file: resuming at phase N has to read exactly what
         # phase N-1 handed over, even if a later phase already ran and wrote its own notes.
         return self.root / f"phase{n}.notes-next.md"
 
     @property
-    def timeline(self):
+    def timeline(self) -> Path:
         return self.root / "timeline.jsonl"
 
 
-def _make(root):
+def _make(root) -> RunDir:
     (root / "logs").mkdir(parents=True, exist_ok=True)
     run = RunDir(root)
     LATEST.write_text(run.id + "\n", encoding="utf-8")
     return run
 
 
-def new_run(now=None):
+def new_run(now=None) -> RunDir:
     """Create `.styre/runs/<YYYYmmdd-HHMMSS>/` and point latest.txt at it."""
     stamp = (now or datetime.now()).strftime("%Y%m%d-%H%M%S")
     root, n = RUNS / stamp, 1
@@ -110,13 +110,13 @@ def new_run(now=None):
     return _make(root)
 
 
-def open_run(run_id):
+def open_run(run_id) -> RunDir | None:
     """Reopen an existing run by id, or return None if there is no such directory."""
     root = RUNS / run_id
     return _make(root) if root.is_dir() else None
 
 
-def latest_run():
+def latest_run() -> RunDir | None:
     """The run latest.txt names, falling back to the newest directory on disk."""
     if LATEST.exists():
         name = LATEST.read_text(encoding="utf-8").strip()
@@ -126,7 +126,7 @@ def latest_run():
     return RunDir(dirs[-1]) if dirs else None
 
 
-def resolve(name=None):
+def resolve(name=None) -> RunDir | None:
     """The run a command was pointed at: a directory path, a run id, or — with nothing —
     the latest. Returns None if there is no such run."""
     if not name:
@@ -137,19 +137,19 @@ def resolve(name=None):
     return RunDir(RUNS / name) if (RUNS / name).is_dir() else None
 
 
-def clear_inbox(n):
+def clear_inbox(n) -> None:
     """Remove whatever an earlier run or fix round left at the agent's two paths, so a file
     that is not written this time round reads as missing rather than as stale success."""
     inbox_state(n).unlink(missing_ok=True)
     INBOX_NOTES.unlink(missing_ok=True)
 
 
-def gate_log(n):
+def gate_log(n) -> Path:
     """Every styre_gate run of phase n, one JSON line each; styre_finish counts the red ones."""
     return WORK / f"phase{n}.gates.jsonl"
 
 
-def start_phase_tools(n, gate, gate_timeout):
+def start_phase_tools(n, gate, gate_timeout) -> None:
     """Hand phase n's number and gate to the agent's tools, with no gate runs recorded yet."""
     PHASE_INFO.write_text(json.dumps({"phase": n, "gate": list(gate),
                                       "gate_timeout": gate_timeout or None}) + "\n",
@@ -157,12 +157,12 @@ def start_phase_tools(n, gate, gate_timeout):
     gate_log(n).unlink(missing_ok=True)
 
 
-def clear_progress():
+def clear_progress() -> None:
     """Start a phase with no progress file: the last one belonged to another phase."""
     INBOX_PROGRESS.unlink(missing_ok=True)
 
 
-def read_progress():
+def read_progress() -> str:
     """The progress file as the agent last wrote it, or ""."""
     try:
         return INBOX_PROGRESS.read_text(encoding="utf-8").strip()
@@ -170,7 +170,7 @@ def read_progress():
         return ""
 
 
-def archive_progress(run, n):
+def archive_progress(run, n) -> None:
     """Copy — not move — the progress file into the run directory: the next step of the same
     phase still needs it where the agent writes it."""
     text = read_progress()
@@ -178,14 +178,14 @@ def archive_progress(run, n):
         run.progress(n).write_text(text + "\n", encoding="utf-8")
 
 
-def newest_session(run, n):
+def newest_session(run, n) -> Path | None:
     """The session file of phase n's most recent pi process, or None. pi names them
     `<iso>_<uuid>.jsonl`; a resumed session is appended to, so recency is by mtime."""
     files = list(run.sessions(n).glob("*.jsonl"))
     return max(files, key=lambda f: f.stat().st_mtime) if files else None
 
 
-def collect(run, n):
+def collect(run, n) -> None:
     """Move phase n's state and notes out of the drop box into the run directory."""
     for src, dst in ((inbox_state(n), run.state(n)), (INBOX_NOTES, run.notes(n))):
         if src.exists():

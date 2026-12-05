@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from styre import claude
 from styre.design import Phase
@@ -25,7 +26,7 @@ MAX_FINDINGS = 5
 NOT_RUN = (124, 126, 127)
 READ_TOOLS = ["Read", "Grep", "Glob"]
 FINDING_FIELDS = ["title", "where", "why", "test_path", "test", "command"]
-REVIEW_SCHEMA = {
+REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "findings": {
@@ -57,7 +58,7 @@ class Finding:
     proven: bool = False
 
 
-def check(answer, root):
+def check(answer, root) -> tuple[list[Finding] | None, list[str]]:
     """Judge the call's structured_output: (findings, []) when good, else (None, problems).
 
     `root` is the repository the finding's test paths are judged against: a path that is
@@ -105,7 +106,8 @@ def check(answer, root):
     return findings, []
 
 
-def review(design_path, base, last_phase, *, cwd, timeline, log_dir):
+def review(design_path, base, last_phase, *, cwd, timeline,
+           log_dir) -> tuple[list[Finding] | None, str | None]:
     """The review call with one retry: (findings, None) when the reviewer is agreed, else
     (None, one sentence). A call error returns its sentence without a retry; a second
     refusal returns the first problem, as `advise` does."""
@@ -128,7 +130,7 @@ def review(design_path, base, last_phase, *, cwd, timeline, log_dir):
     return None, problems[0]
 
 
-def prove(findings, *, root, log, gate_timeout, timeline):
+def prove(findings, *, root, log, gate_timeout, timeline) -> list[Finding]:
     """Run each finding's test on the finished tree. A non-zero exit proves the finding
     and keeps its test file; a passing test is deleted again, and so is one whose command
     timed out or could not be run (`NOT_RUN`). One `finding` timeline event
@@ -155,7 +157,7 @@ def prove(findings, *, root, log, gate_timeout, timeline):
     return findings
 
 
-def fix_phase(proven, last_phase, n):
+def fix_phase(proven, last_phase, n) -> Phase:
     """The run's fix phase: the proven findings' tests as acceptance tests, its gate the
     last design phase's gate followed by the tests' commands, in new lists —
     `last_phase.gate` stays as it was."""

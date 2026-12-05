@@ -87,6 +87,7 @@ def call(role, prompt, schema, tools, *, cwd, timeline, log_dir, timeout=None) -
     started = time.monotonic()
     stdout = stderr = ""
     error = None
+    returncode = None
     try:
         p = subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True, encoding="utf-8",
@@ -104,6 +105,7 @@ def call(role, prompt, schema, tools, *, cwd, timeline, log_dir, timeout=None) -
             except (subprocess.TimeoutExpired, OSError):
                 pass
             error = f"The {role} call did not finish within its {timeout}s deadline."
+        returncode = p.returncode
     seconds = round(time.monotonic() - started, 1)
     stdout_path.write_text(stdout or "", encoding="utf-8")
     stderr_path.write_text(stderr or "", encoding="utf-8")
@@ -114,9 +116,12 @@ def call(role, prompt, schema, tools, *, cwd, timeline, log_dir, timeout=None) -
             doc = json.loads(stdout)
         except ValueError:
             doc = None
-        if doc is not None and not isinstance(doc, dict):
+        if not isinstance(doc, dict):
             doc = None
-        if doc is not None and doc.get("is_error"):
+        if doc is None:
+            error = (f"The {role} call printed output that is not JSON." if returncode == 0
+                     else f"The {role} call failed with exit code {returncode}.")
+        elif doc.get("is_error"):
             # The reason is in `errors`, or only in `result` (a used-up subscription limit
             # answers subtype "success"); the subtype is the last resort.
             errors = doc.get("errors") or []
@@ -125,11 +130,9 @@ def call(role, prompt, schema, tools, *, cwd, timeline, log_dir, timeout=None) -
                       else text.strip() if isinstance(text, str) and text.strip()
                       else doc.get("subtype") or "an unreported error")
             error = f"The {role} call reported an error: {detail}."
-        if error is None and (doc is None or p.returncode != 0):
-            error = (f"The {role} call printed output that is not JSON."
-                     if (doc is None and p.returncode == 0)
-                     else f"The {role} call failed with exit code {p.returncode}.")
-        if error is None and doc.get("structured_output") is None:
+        elif returncode != 0:
+            error = f"The {role} call failed with exit code {returncode}."
+        elif doc.get("structured_output") is None:
             error = f"The {role} call returned no structured output."
 
     u = (doc or {}).get("usage")

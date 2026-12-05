@@ -34,7 +34,7 @@ class LocalResult:
     seconds: float = 0.0
 
 
-def endpoint(config_dir=None):
+def endpoint(config_dir=None) -> tuple[str, str | None, str] | None:
     """`(base_url, api_key, model_id)` of the default model of styre's pi config.
 
     `base_url` has no trailing "/"; an `apiKey` starting with `$` names an environment
@@ -116,7 +116,7 @@ def complete(role, prompt, *, timeline, log_dir, timeout=600, max_tokens=2000) -
             if not isinstance(doc, dict):
                 doc = None
                 error = f"The {role} call answered with a body that is not JSON."
-        if error is None:
+        if doc is not None:
             choices = doc.get("choices")
             message = (choices[0].get("message") if isinstance(choices, list)
                        and choices and isinstance(choices[0], dict) else None)

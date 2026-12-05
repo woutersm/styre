@@ -12,7 +12,7 @@ from styre.config import DECISIONS
 from styre.gitops import git
 
 
-def template_hash():
+def template_hash() -> str:
     """A hash of everything fixed in the instructions an agent gets: this module's source and
     the AGENTS.md block. Recorded at run start, so a run whose prompts changed under it is
     recognisable afterwards rather than a mystery."""
@@ -24,7 +24,7 @@ def template_hash():
     return h.hexdigest()[:16]
 
 
-def build_prompt(context, n, phase, notes, memory=""):
+def build_prompt(context, n, phase, notes, memory="") -> str:
     """The builder prompt: the design excerpt for this phase (see `design.phase_context`),
     the previous phase's notes, and this phase's criteria and gate stated plainly a second
     time.
@@ -85,7 +85,7 @@ RULES = ("The builder works under the repository's own rules in AGENTS.md at the
          "may break a rule in it.")
 
 
-def planner_prompt(brief, window):
+def planner_prompt(brief, window) -> str:
     """The planner prompt for `styre plan`: the frontier model adds implementation help to a
     brief and returns the whole design as text. `window` is the builder's context window,
     or None when styre cannot read it, in which case the sentence leaves out the size."""
@@ -146,7 +146,7 @@ repository; read it first.
 """
 
 
-def curator_prompt(memory, notes, decisions):
+def curator_prompt(memory, notes, decisions) -> str:
     """The curator's prompt: the memory as it is, the notes the phase that just finished
     wrote for the next one, and its new decisions lines, each in its own tags."""
     return f"""You keep the memory of a repository: short facts a coding agent needs in the
@@ -182,13 +182,13 @@ fence.
 """
 
 
-def _progress_block(progress):
+def _progress_block(progress) -> str:
     return f"""<your_progress_file>
 {progress or "(empty: nothing was written to .styre/progress.md before this point)"}
 </your_progress_file>"""
 
 
-def advisor_prompt(stall, actions):
+def advisor_prompt(stall, actions) -> str:
     """The advisor prompt for one stalled phase: the stall, what it can read, and the
     actions it may choose from, one line each, only those in `actions`. `stall` is read
     by attribute; `styre.advisor` imports this, so this module must not import it back."""
@@ -245,7 +245,7 @@ repository; read it first.
 """
 
 
-def reviewer_prompt(design_path, base, last_phase):
+def reviewer_prompt(design_path, base, last_phase) -> str:
     """The reviewer's prompt for a finished run: the range it reviews (its log and its diff
     stat, quoted, because its tools cannot run git), the memory, and the rules for its
     findings and their tests. `styre.reviewer` imports this, so this module must not import
@@ -287,7 +287,7 @@ wrong, a crash, a rule the code breaks. Never style, never a preference. For eac
 """
 
 
-def patch_prompt(stall, diagnosis):
+def patch_prompt(stall, diagnosis) -> str:
     """The prompt of the advisor's patch call: the diagnosis and the phase, and the rules
     for editing the tree so the gate passes. `stall` is read by attribute, as
     `advisor_prompt` reads it; `styre.advisor` imports this, so this module must not import
@@ -319,7 +319,7 @@ acceptance test files: styre writes them back. Do not commit, switch branches or
 """
 
 
-def advice_prompt(n, phase, advice, progress=""):
+def advice_prompt(n, phase, advice, progress="") -> str:
     """The prompt that runs a stalled phase again, attached after the phase's own prompt:
     the advisor's text, the progress file as the stalled attempt left it, and the tree it
     must start from — the attempt's work, uncommitted."""
@@ -337,7 +337,7 @@ The advisor's amendment — read it before you touch anything:
 """
 
 
-def fix_prompt(n, phase, failure, progress=""):
+def fix_prompt(n, phase, failure, progress="") -> str:
     """The fix-round prompt for a fresh pi process, attached after the phase's own prompt.
 
     It used to carry the failure and nothing else, so a fresh process knew what failed but not
@@ -362,7 +362,7 @@ got to.
 """
 
 
-def resumed_fix_prompt(n, phase, failure):
+def resumed_fix_prompt(n, phase, failure) -> str:
     """The fix-round prompt for a resumed session: the conversation already holds the phase,
     the work and the reasoning, so this adds only what failed."""
     return f"""Your work on '{phase.title}' did not pass verification when the orchestrator ran the
@@ -375,7 +375,7 @@ where you actually got to.
 """
 
 
-def handoff_prompt(context, relay_at):
+def handoff_prompt(context, relay_at) -> str:
     """The one turn a stopped step gets, in its own session, before a fresh process takes over:
     its conversation is still in the server's cache, so writing down what it knows costs a
     minute, and the next process does not start blind (a real phase, 2026-09-28: the builder
@@ -397,7 +397,7 @@ Learned: every fact you had to find out that is not in the task — an API's rea
 """
 
 
-def relay_prompt(n, phase, progress, context, relay_at):
+def relay_prompt(n, phase, progress, context, relay_at) -> str:
     """The prompt for a fresh start after a step's context outgrew the threshold, attached after
     the task it was on (the phase prompt, and the fix prompt when it was in a fix round)."""
     return f"""You are continuing '{phase.title}' in a fresh process. Your previous process had

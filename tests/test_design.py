@@ -223,7 +223,7 @@ def test_a_phase_that_asks_for_a_skipped_test_is_flagged():
     non-macOS, the agent did, and the test guard rejected the phase for it."""
     text = design(body="`launchd.sh --dry-run` exits 0; skip on non-macOS as\n"
                        "`tests/test_scripts.py` already does.")
-    assert "skip on non-macOS" in skip_requests(parse_phases(text)[0].body)
+    assert "skip on non-macOS" in (skip_requests(parse_phases(text)[0].body) or "")
     notes = advisories(text, parse_phases(text))
     assert any("Phase 1 asks for a skipped test" in n and "test guard rejects" in n
                for n in notes)

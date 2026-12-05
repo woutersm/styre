@@ -86,7 +86,7 @@ class RunOptions:
     reset_branch: bool = False
 
 
-def context_window(config_dir=None):
+def context_window(config_dir=None) -> int | None:
     """The contextWindow of the default model in styre's pi config, or None when it names none."""
     d = config_dir or PI_CONFIG_DIR
     try:

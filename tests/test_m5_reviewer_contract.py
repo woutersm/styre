@@ -108,7 +108,7 @@ def test_finding_defaults_to_no_test():
 def test_check_a_good_answer(tmp_path):
     findings, problems = check({"findings": [finding(), no_test(title="Second", where="b.py:2")]},
                                tmp_path)
-    assert problems == []
+    assert problems == [] and findings is not None
     assert [type(f) for f in findings] == [Finding, Finding]
     first, second = findings
     assert (first.title, first.where, first.why, first.test_path, first.command, first.proven) == (

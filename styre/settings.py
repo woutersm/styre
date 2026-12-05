@@ -10,8 +10,9 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
-DEFAULTS = {"frontier": {"command": ["claude"], "timeout": 1800}}
+DEFAULTS: dict[str, dict[str, Any]] = {"frontier": {"command": ["claude"], "timeout": 1800}}
 
 
 class SettingsError(ValueError):

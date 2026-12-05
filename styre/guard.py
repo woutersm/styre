@@ -3,6 +3,8 @@
 Agents game weak tests — deleted assertions, skip markers, hard-coded returns. The gate is
 the arbiter of a phase, and this guard catches the cheapest way of making a red suite green.
 """
+from __future__ import annotations
+
 import re
 import time
 
@@ -17,7 +19,7 @@ GATE_REPORT_CHARS = 8000  # the fix prompt's share for gate output, all failures
 TESTDEF_RE = re.compile(r"^\s*(async\s+)?def\s+test_|^\s*(it|test)\(")
 
 
-def test_tampering(diff):
+def test_tampering(diff) -> str | None:
     """Return a description if the diff skips tests or removes more test functions than it adds."""
     path_a = path = None
     skips, added, removed = [], 0, 0
@@ -44,7 +46,7 @@ def test_tampering(diff):
 
 
 def verify(phase, log, gate_timeout=None, allow_test_changes=False, timeline=None,
-           phase_n=None, step=None):
+           phase_n=None, step=None) -> tuple[str, str] | None:
     """Run the gate and the test guard. Return None when all pass, else (short reason, full report).
 
     `phase_n` and `step` only tag the timeline events. The reader could infer them from the

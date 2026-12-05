@@ -27,14 +27,14 @@ from styre.summarize import summarize
 from styre.timeline import Timeline
 
 
-def pi_version():
+def pi_version() -> str | None:
     """What pi reports as its version, or None. Recorded once per run: an unattended failure
     is worth being able to pin to a version afterwards."""
     rc, out = run_command([PI[0], "--version"], timeout=30)
     return out.strip().splitlines()[0] if rc == 0 and out.strip() else None
 
 
-def orchestrate(design_path, opts, run):
+def orchestrate(design_path, opts, run) -> int:
     """Run every phase from --from-phase on. Returns the process exit code."""
     tl = Timeline(run.timeline)
     ctx = Ctx(design_path=design_path, opts=opts, run=run, tl=tl)

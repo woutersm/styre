@@ -23,7 +23,7 @@ from styre.config import (
     RunOptions,
     context_window,
 )
-from styre.design import parse_phases, phase_context
+from styre.design import Phase, parse_phases, phase_context
 from styre.gitops import (
     commit,
     has_staged_changes,
@@ -85,19 +85,19 @@ class Ctx:
     text: str = field(default="", init=False)
     phases: list = field(default_factory=list, init=False)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.text = Path(self.design_path).read_text(encoding="utf-8")
         self.phases = parse_phases(self.text)
 
-    def phase(self, n):
+    def phase(self, n) -> Phase:
         return self.phases[n - 1]
 
-    def context(self, n):
+    def context(self, n) -> str:
         """The design excerpt phase n's prompt gets."""
         return phase_context(self.text, self.phases, n)
 
 
-def empty_response(events):
+def empty_response(events) -> bool:
     """True when pi's last message came back with nothing at all: no input, no output.
 
     This is not the agent failing to follow its contract, it is the provider refusing or
@@ -111,7 +111,7 @@ def empty_response(events):
     return bool(usage) and not any(usage.get(k) for k in ("input", "output", "totalTokens"))
 
 
-def pi_command(run, n, step, prompts, session=None):
+def pi_command(run, n, step, prompts, session=None) -> list[str]:
     """The pi invocation for one step: the constant PI, where its session lives, the step's
     name, styre's own extensions, and the prompt files, in order.
 
@@ -129,7 +129,7 @@ def pi_command(run, n, step, prompts, session=None):
     return PI + where + ["--name", f"{run.id} phase {n} {step}"] + extensions + files + [ask]
 
 
-def context_budget():
+def context_budget() -> tuple[int | None, int | None]:
     """(relay_at, resume_below) in tokens, from the contextWindow of the model styre's pi config
     uses; (None, None) when it names none, which switches both off."""
     window = context_window()
@@ -138,7 +138,7 @@ def context_budget():
     return int(window * RELAY_FRACTION), int(window * RESUME_FRACTION)
 
 
-def handoff(ctx, n, step, k, context, relay_at):
+def handoff(ctx, n, step, k, context, relay_at) -> None:
     """Before a relay: resume the stopped step's session for one turn that only writes the
     progress file. The step was stopped between two turns, so the conversation is whole and
     still cached; the fresh process then starts from what this one knew. A handoff that fails
@@ -160,7 +160,7 @@ def handoff(ctx, n, step, k, context, relay_at):
     archive_progress(run, n)
 
 
-def run_phase(ctx, n, advice=None, after=None, part=None, part_count=None):
+def run_phase(ctx, n, advice=None, after=None, part=None, part_count=None) -> PhaseResult:
     """Run one phase to a verdict, committing it if everything passes. Returns the
     `PhaseResult`.
 
@@ -217,6 +217,7 @@ def run_phase(ctx, n, advice=None, after=None, part=None, part_count=None):
         write_acceptance(phase, Path.cwd())  # the last part writes the phase's tests back
         start_phase_tools(n, phase.gate, opts.gate_timeout)
         prompts, session = task, None
+        assert after is not None  # a part follows the stalled attempt
         rounds, relays = after.rounds, after.relays
         first_step = f"split {k}"
         own_rounds, own_relays = 0, 0
@@ -230,6 +231,7 @@ def run_phase(ctx, n, advice=None, after=None, part=None, part_count=None):
         start_phase_tools(n, phase.gate, opts.gate_timeout)
         task = [builder, advice_file]
         prompts, session = task, None
+        assert after is not None  # an amended attempt follows the stalled one
         rounds, relays = after.rounds, after.relays
         first_step = "advised"
         # The limits count this attempt's own work: `--retries` more fix rounds and
@@ -366,7 +368,7 @@ def run_phase(ctx, n, advice=None, after=None, part=None, part_count=None):
                        rounds=rounds, relays=relays)
 
 
-def commit_phase(ctx, n, phase, patched=False):
+def commit_phase(ctx, n, phase, patched=False) -> str | None:
     """Stage and commit a phase whose gate is green. Returns None on the commit, else the
     reason the phase is not committed — the no-staged-diff rule and the `commit` event
     live here, for both the builder's and the advisor's patch paths."""
@@ -381,7 +383,7 @@ def commit_phase(ctx, n, phase, patched=False):
         decisions = "\n".join(staged_added_lines(DECISIONS))
         text, error = curator.curate(curator.read_memory(), notes, decisions,
                                      timeline=tl, log_dir=ctx.run.root / "logs")
-        if error is None:
+        if text is not None:
             curator.MEMORY.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
             stage_all()
             tl.event("memory", phase=n, ok=True, chars=len(text))

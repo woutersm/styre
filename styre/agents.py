@@ -125,7 +125,7 @@ CLAUDE_POINTER = ("This repository's own rules are in `CLAUDE.md`, in this direc
                   "before you start, and follow it.\n\n")
 
 
-def write_agents_file(path=AGENTS):
+def write_agents_file(path=AGENTS) -> bool:
     """Create or refresh the styre block in AGENTS.md, which pi loads into every run. A file
     the project already had is preserved: only the delimited block is replaced."""
     old = path.read_text(encoding="utf-8") if path.exists() else ""

@@ -21,7 +21,7 @@ from styre.rundir import (
 )
 
 
-def make_stall(ctx, n, result):
+def make_stall(ctx, n, result) -> advisor.Stall:
     """The advisor's view of phase n's stall: what stopped, what it can read, and where the
     readable log is."""
     return advisor.Stall(n=str(n), phase=ctx.phase(n), context=ctx.context(n),
@@ -30,7 +30,7 @@ def make_stall(ctx, n, result):
                          log=ctx.run.log(n).as_posix())
 
 
-def advise_stall(ctx, n, result, patches):
+def advise_stall(ctx, n, result, patches) -> tuple[advisor.Advice | None, str | None]:
     """One advisor call about phase n's stall: the call itself and the run's `advice`
     timeline event for it. Returns (Advice, None) when the advisor is agreed, else
     (None, the sentence it failed with). `patch` is offered while the run has made fewer
@@ -47,7 +47,7 @@ def advise_stall(ctx, n, result, patches):
     return advice, error
 
 
-def run_with_advice(ctx, n, patches):
+def run_with_advice(ctx, n, patches) -> tuple[int, str | None, int]:
     """Run phase n to a verdict, with the advisor on every stall. Returns (committed,
     stopped, patches): the phases committed, the stop message or None, and the run's patch
     count after this phase — the design loop and the review's fix phase both use it."""

@@ -90,7 +90,7 @@ def run_review(repo, tmp_path, base):
 def test_check_copies_the_findings_in_order():
     (findings, problems) = check({"findings": [no_test(title="First", where="a.py:1"),
                                                finding()]}, Path("."))
-    assert problems == []
+    assert problems == [] and findings is not None
     assert [type(f) for f in findings] == [Finding, Finding]
     assert [(f.title, f.where) for f in findings] == [("First", "a.py:1"),
                                                       ("Totals miss the last row", "app/report.py:42")]

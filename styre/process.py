@@ -10,6 +10,8 @@ we are, which tool the agent called with what, and whether it worked. The render
 the terminal and to `<run>/logs/phaseN.log` as it happens, so `tail -f` on the log follows a
 phase in flight rather than showing up when the phase is already over.
 """
+from __future__ import annotations
+
 import json
 import os
 import shlex
@@ -18,6 +20,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from typing import Any
 
 from styre.config import PI_CONFIG_DIR
 
@@ -30,11 +33,11 @@ IDLE_TICK = 5  # how often the watchdog looks; a kill lands within this of the d
 RELAY_RC = 75
 
 # A child in its own process group can be taken down as a tree when it times out.
-_NEW_GROUP = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+_NEW_GROUP: dict[str, Any] = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
               else {"start_new_session": True})
 
 
-def kill_tree(p):
+def kill_tree(p) -> None:
     """Kill a process and everything it spawned. A timed-out pi leaves its tool children behind
     otherwise, and they hold ports and locks the next phase needs."""
     if os.name == "nt":
@@ -57,13 +60,13 @@ def kill_tree(p):
             continue
 
 
-def show(text, end=""):
+def show(text, end="") -> None:
     """Write inside the grey span opened by stream_pi, so the codes are not repeated per delta."""
     sys.stdout.write(text + end)
     sys.stdout.flush()
 
 
-def elapsed(state):
+def elapsed(state) -> str:
     """`[+MM:SS] ` into the current step, or "" when nothing has started the clock.
 
     pi stamps almost nothing (see CLAUDE.md's pi reference), so this is our own clock, reset
@@ -77,7 +80,7 @@ def elapsed(state):
     return f"[+{seconds // 60:02d}:{seconds % 60:02d}] "
 
 
-def render_event(d, state):
+def render_event(d, state) -> str:
     """Return the readable part of one pi JSON event, or "". Thinking is deliberately dropped:
     it is the bulk of the stream and the least informative about what the agent actually did.
     The raw stream is kept in the events file, so nothing is lost by condensing here."""
@@ -110,7 +113,7 @@ def render_event(d, state):
     return ""
 
 
-def append_log(log, cmd, out, rc):
+def append_log(log, cmd, out, rc) -> None:
     """Append one command's readable output to a log file."""
     if not log:
         return
@@ -118,7 +121,7 @@ def append_log(log, cmd, out, rc):
         f.write(f"\n$ {cmd if isinstance(cmd, str) else shlex.join(cmd)}\n{out}\n[exit {rc}]\n")
 
 
-def _watch_idle(p, timeout, clock, stop, timed_out):
+def _watch_idle(p, timeout, clock, stop, timed_out) -> None:
     """Kill pi once it has gone `timeout` seconds without printing anything.
 
     Idle, not a deadline: a phase that is working and printing is allowed to take as long as
@@ -139,7 +142,7 @@ def _watch_idle(p, timeout, clock, stop, timed_out):
             return
 
 
-def _context(d):
+def _context(d) -> int | None:
     """The context size an assistant `message_end` reports, or None."""
     if d.get("type") != "message_end":
         return None
@@ -150,7 +153,7 @@ def _context(d):
 
 
 def stream_pi(cmd, timeout=None, log=None, events=None, quiet=False, relay_at=None, stats=None,
-              done_when=None):
+              done_when=None) -> int:
     """Run pi, writing every output line to the events file with our own timestamp as it
     arrives, and the readable rendering to the terminal and the log as it happens.
 
@@ -172,7 +175,7 @@ def stream_pi(cmd, timeout=None, log=None, events=None, quiet=False, relay_at=No
         lg.write(f"\n$ {shlex.join(cmd)}\n")
         lg.flush()
 
-    def emit(text):
+    def emit(text) -> None:
         """One rendered chunk, to the terminal and through to the log as it happens."""
         if lg:
             lg.write(text)
@@ -180,7 +183,7 @@ def stream_pi(cmd, timeout=None, log=None, events=None, quiet=False, relay_at=No
         if not quiet:
             show(text)
 
-    def finish(rc):
+    def finish(rc) -> int:
         if lg:
             lg.write(f"\n[exit {rc}]\n")
             lg.close()
@@ -210,6 +213,7 @@ def stream_pi(cmd, timeout=None, log=None, events=None, quiet=False, relay_at=No
     if not quiet:
         show(GREY)
     relayed = finished = False
+    assert p.stdout is not None  # stdout=PIPE above
     try:
         for line in p.stdout:
             clock["last"] = time.monotonic()
@@ -262,7 +266,7 @@ def stream_pi(cmd, timeout=None, log=None, events=None, quiet=False, relay_at=No
     return finish(p.returncode if p.returncode is not None else 124)
 
 
-def run(cmd, timeout=None, log=None, shell=False):
+def run(cmd, timeout=None, log=None, shell=False) -> tuple[int, str]:
     """Run a command, append its output to a log file, return (returncode, output).
 
     The child gets its own process group so a timeout can take down the whole tree, and no

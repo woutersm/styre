@@ -250,10 +250,11 @@ Stdlib only at runtime. When simplicity and a safety rule conflict, safety wins.
 - One module, one job; a new concern gets a module, not more `phase.py`.
 - Tests: `uv run --with pytest python -m pytest -q`. The end-to-end tests drive the real loop
   against `tests/fake_pi.py`; add a case for anything new. Extension tests need `node`.
-- Lint: `uvx ruff check .`. Python 3.9+:
+- Lint: `uvx ruff check .`. Types: `uv sync`, then `uvx ty check` (settings: `[tool.ty]` in
+  `pyproject.toml`); give a new function a return type. Python 3.9+:
   `uv run --isolated --python 3.9 --with pytest python -m pytest -q`.
 - pi is available — get real data from it, and capture new fixtures into `tests/fixtures/`.
-- A release: bump `__version__`, suite and ruff green, `uv build`, `uvx twine check dist/*`,
+- A release: bump `__version__`, suite, ruff and ty green, `uv build`, `uvx twine check dist/*`,
   the wheel holds `styre/pi_extensions/*.js` (`unzip -l dist/*.whl`), `uvx twine upload dist/*`.
 
 ## Safety

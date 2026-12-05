@@ -49,6 +49,10 @@ version = {attr = "styre.__version__"}
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.ty.environment]
+python-version = "3.9"            # the oldest Python styre supports
+extra-paths = ["evals", "tests"]  # the tests import the eval scripts and conftest by name
+
 [tool.ruff]
 line-length = 110
 
