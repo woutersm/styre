@@ -10,7 +10,7 @@ phase is done.
 
 > Status: alpha. Used on macOS with local models (a 27B dense, a 35B mixture-of-experts)
 > behind an OpenAI-compatible API, and checked against the event stream and agent tools of
-> pi 1.0.4. Other setups are untested.
+> pi 1.0.4 and 1.8.0. Other setups are untested.
 
 ## v2
 

@@ -148,3 +148,21 @@ def test_blocked_is_written_with_its_reason_and_criteria(tmp_path):
         {status: "BLOCKED", reason: "no API", unmet_criteria: ["a"]}, 2, [{passed: false}])));""")
     assert got == {"phase": 2, "status": "BLOCKED", "reason": "no API",
                    "unmet_criteria": ["a"], "fix_rounds_self": 1}
+
+
+def test_a_bash_call_gets_a_time_limit(tmp_path):
+    """A call with no timeout, a zero one or a longer one gets the limit; a shorter one is kept.
+    Only `bash` calls are touched."""
+    got = run_js(tmp_path, "bash-timeout.js", """
+      const calls = [];
+      ext.default({ on: (name, handler) => calls.push([name, handler]) });
+      const [name, handler] = calls[0];
+      const run = (toolName, input) => { handler({ toolName, input }); return input; };
+      console.log(JSON.stringify([name, ext.BASH_TIMEOUT_S,
+        run("bash", { command: "a" }), run("bash", { command: "b", timeout: 0 }),
+        run("bash", { command: "c", timeout: 7200 }), run("bash", { command: "d", timeout: 30 }),
+        run("read", { path: "e" })]));""")
+    assert got == ["tool_call", 600,
+                   {"command": "a", "timeout": 600}, {"command": "b", "timeout": 600},
+                   {"command": "c", "timeout": 600}, {"command": "d", "timeout": 30},
+                   {"path": "e"}]

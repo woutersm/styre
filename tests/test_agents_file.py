@@ -11,6 +11,19 @@ def test_writes_a_fresh_file(tmp_path):
     assert "write them first" in text  # the listed tests precede the implementation
 
 
+def test_a_new_file_points_at_a_claude_md_it_would_hide(tmp_path):
+    """pi loads AGENTS.md before CLAUDE.md, one file per directory: the file styre creates
+    must send the builder to the project's own rules."""
+    (tmp_path / "CLAUDE.md").write_text("# House rules\n", encoding="utf-8")
+    p = tmp_path / "AGENTS.md"
+    assert write_agents_file(p) is True
+    text = p.read_text(encoding="utf-8")
+    assert text.startswith("This repository's own rules are in `CLAUDE.md`")
+    assert text.count(BEGIN) == 1
+    write_agents_file(p)
+    assert p.read_text(encoding="utf-8") == text  # a refresh keeps the pointer, once
+
+
 def test_existing_text_is_kept_and_the_block_appended(tmp_path):
     p = tmp_path / "AGENTS.md"
     p.write_text("# House rules\n\nUse tabs.\n", encoding="utf-8")

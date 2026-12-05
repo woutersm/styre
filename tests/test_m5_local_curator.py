@@ -269,6 +269,25 @@ def test_curate_a_second_refusal_returns_the_sentence(tmp_path, monkeypatch, fak
     assert len(fake_endpoint.requests) == 2
 
 
+def test_a_retry_still_over_the_limit_is_cut_not_refused(tmp_path, monkeypatch, fake_endpoint):
+    """Qwen4-35B-A3B baseline, 2026-12-05: 6 updates refused at 4,043 to 4,513 characters, and
+    trene's memory stopped at phase 2. The longest section loses its last bullets."""
+    use(monkeypatch, tmp_path, fake_endpoint.base_url)
+    short = "## Traps\n" + "".join(f"- trap {i}\n" for i in range(3))
+    long_ = "## Conventions\n" + "".join(f"- convention {i:03d} " + "x" * 80 + "\n" for i in range(45))
+    over = (short + "\n" + long_).strip()
+    assert len(over) > 4000
+    fake_endpoint.replies.extend([(200, reply(over)), (200, reply(over))])
+    text, error = run_curate(tmp_path)
+    assert error is None and len(text) <= 4000
+    assert "- trap 2" in text and "- convention 000 " in text   # the short section is whole
+    assert "- convention 044 " not in text                      # the long one lost its end
+    second = fake_endpoint.requests[1]["messages"][0]["content"]
+    assert "Remove at least " in second and " bullets" in second
+    (cut,) = [e for e in events(tmp_path) if e["event"] == "memory_trimmed"]
+    assert cut["chars"] == len(over) and cut["dropped"] == over.count("\n- ") - text.count("\n- ")
+
+
 def test_curate_a_call_error_returns_it(tmp_path, monkeypatch, fake_endpoint):
     use(monkeypatch, tmp_path, fake_endpoint.base_url)
     fake_endpoint.replies.append((500, {"error": "boom"}))

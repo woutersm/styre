@@ -36,6 +36,14 @@ def test_gate_drops_comments_and_blank_lines():
     assert phases[0].gate == ["pytest -q"]
 
 
+def test_a_wrapped_criterion_keeps_its_continuation_lines():
+    phases = parse_phases("## Phase 1: X\n\n### Exit criteria\n- a criterion that wraps\n"
+                          "  onto a second line\n      and a third\n- b\nnot indented\n"
+                          "  not a continuation: no bullet is open\n\n"
+                          "### Gate\n```\ntrue\n```\n")
+    assert phases[0].criteria == ["a criterion that wraps onto a second line and a third", "b"]
+
+
 def test_criteria_accept_both_bullet_markers():
     phases = parse_phases("## Phase 1: X\n\n### Exit criteria\n- a\n* b\nnot a bullet\n\n"
                           "### Gate\n```\ntrue\n```\n")
@@ -256,30 +264,3 @@ def test_phases_gated_in_two_toolchains_are_named_once():
     assert [toolchains(p) for p in phases] == [["."], [".", "ui"], [".", "ui"]]
     notes = [n for n in advisories(text, phases) if "toolchain" in n]
     assert len(notes) == 1 and notes[0].startswith("Phase(s) 2, 3 are gated")
-
-
-def test_a_new_library_without_an_example_is_flagged(tmp_path):
-    """A real phase (2026-09-28): the design named `icalendar` as a dependency and
-    gave no example of it, and each of four steps spent ~12 `python -c` calls learning its API."""
-    from styre.design import advisories, parse_phases
-    (tmp_path / "pyproject.toml").write_text('dependencies = ["httpx>=0.27"]\n')
-    (tmp_path / "ui").mkdir()
-    (tmp_path / "ui" / "package.json").write_text('{"dependencies": {"react": "19"}}')
-    pre = "| Dependencies | `icalendar`, `recurring-ical-events`; the rest is `httpx` |\n\n"
-    bare = ("## Phase 1: Calendar\nExpand with `recurring_ical_events.of(cal).between(a, b)`, "
-            "parse with `icalendar.Calendar.from_ical`, fetch with `httpx`.\n"
-            "### Exit criteria\n- it works\n### Gate\n```\npytest\n```\n")
-    shown = ("## Phase 2: Calendar again\nUse `icalendar`:\n```python\n"
-             "from icalendar import Calendar\ncal = Calendar.from_ical(data)\n```\n"
-             "### Exit criteria\n- it works\n### Gate\n```\npytest\n```\n")
-    later = ("## Phase 3: Chart\nRun `npm install recharts`, then draw it with `recharts`.\n"
-             "### Exit criteria\n- it works\n### Gate\n```\npytest\n```\n")
-    text = pre + bare + shown + later
-    notes = [n for n in advisories(text, parse_phases(text), root=tmp_path)
-             if "does not depend" in n]
-    assert [n.split(", which")[0] for n in notes] == [
-        "Phase 1 uses `icalendar`, `recurring-ical-events`",  # httpx is installed; phase 2 shows it
-        "Phase 3 uses `recharts`"]
-    assert advisories(text, parse_phases(text)) == [n for n in advisories(
-        text, parse_phases(text)) if "does not depend" not in n]  # no root: skipped
-

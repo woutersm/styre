@@ -48,6 +48,8 @@ spend a fix round on it.
   If an acceptance test contradicts the phase text, call `styre_finish` with `BLOCKED`,
   naming the test and the line it contradicts.
 - Keep a .gitignore for build artifacts.
+- A `bash` call is stopped after 10 minutes. Run a longer command in parts, and never start
+  one that waits for input or serves until it is killed.
 - Do not run `git commit`, `git checkout`, `git reset` or any other command that moves the
   branch. The orchestrator owns the git history.
 - Read what earlier phases wrote in the working tree rather than a description of it. The
@@ -119,6 +121,10 @@ they show which criteria are hard to hit.
 """
 
 
+CLAUDE_POINTER = ("This repository's own rules are in `CLAUDE.md`, in this directory. Read it "
+                  "before you start, and follow it.\n\n")
+
+
 def write_agents_file(path=AGENTS):
     """Create or refresh the styre block in AGENTS.md, which pi loads into every run. A file
     the project already had is preserved: only the delimited block is replaced."""
@@ -127,6 +133,10 @@ def write_agents_file(path=AGENTS):
         new = old[:old.index(BEGIN)] + AGENTS_BODY.rstrip("\n") + old[old.index(END) + len(END):]
     elif old.strip():
         new = old.rstrip("\n") + "\n\n" + AGENTS_BODY
+    elif (path.parent / "CLAUDE.md").is_file():
+        # pi loads one context file per directory and takes AGENTS.md first, so the file
+        # styre creates here would hide the project's own rules from the builder.
+        new = CLAUDE_POINTER + AGENTS_BODY
     else:
         new = AGENTS_BODY
     if new != old:

@@ -57,12 +57,6 @@ BLOCK_RE = re.compile(r"\n\s*\n|\n\s*(?:[-*]|\d+\.)\s")
 # there every UI phase is one, and a warning per phase would be read as noise. The heuristic
 # this replaced — paths in 2+ top-level areas — flagged 12 phases of which 6 ran large.
 FULL_STACK = 2
-# A dependency the design names (on a line saying "depend…", or in `uv add`/`npm install`)
-# and the repo does not have yet. On one real phase the design named `icalendar` and
-# gave no example of it, and each of four steps spent ~12 `python -c` calls learning its API.
-DEPENDS_RE = re.compile(r"depend", re.I)
-INSTALL_RE = re.compile(r"\b(?:uv add|pip install|npm install|npm i|pnpm add|yarn add)\s+([^\n`]+)")
-TICKED_RE = re.compile(r"`([@\w][\w./@-]*)`")
 # The test guard rejects an added skip or xfail marker, so a design that *asks* for one has
 # written a phase that cannot pass its own verification. Measured 2026-09-23: a real
 # phase said "skip on non-macOS as `tests/test_scripts.py` already does", the agent did
@@ -116,14 +110,29 @@ def parse_phases(text):
         title, body = parts[i].strip(), parts[i + 1].strip()
         sections = SECTION_RE.split(body)
         named = {sections[j].strip().lower(): sections[j + 1] for j in range(1, len(sections), 2)}
-        criteria = [ln.strip()[2:].strip() for ln in named.get("exit criteria", "").splitlines()
-                    if ln.strip().startswith(("- ", "* "))]
+        criteria = parse_criteria(named.get("exit criteria", ""))
         block = FENCE_RE.search(named.get("gate", ""))
         gate = [ln.strip() for ln in (block.group(2) if block else "").splitlines()
                 if ln.strip() and not ln.strip().startswith("#")]
         phases.append(Phase(title=title, body=body, criteria=criteria, gate=gate,
                             acceptance=parse_acceptance(named.get("acceptance tests", ""))))
     return phases
+
+
+def parse_criteria(section):
+    """The '### Exit criteria' bullets, each with its wrapped lines joined to it: an
+    indented line after a bullet continues it. A line that is neither is not a criterion,
+    and ends the bullet before it."""
+    out, open_ = [], False
+    for ln in section.splitlines():
+        if ln.strip().startswith(("- ", "* ")):
+            out.append(ln.strip()[2:].strip())
+            open_ = True
+        elif open_ and ln.strip() and ln[:1] in (" ", "\t"):
+            out[-1] += " " + ln.strip()
+        else:
+            open_ = False
+    return out
 
 
 def parse_acceptance(section):
@@ -251,45 +260,9 @@ def toolchains(phase):
     return sorted(where)
 
 
-def _norm(name):
-    return name.lower().replace("_", "-")
-
-
-def installed(root):
-    """What the repository already depends on, normalised: the text of every pyproject.toml
-    and package.json near the root, which is plenty to ask "is this name in there"."""
-    files = [root / "pyproject.toml", *root.glob("package.json"), *root.glob("*/package.json")]
-    return "\n".join(_norm(f.read_text(encoding="utf-8", errors="replace"))
-                     for f in files if f.is_file())
-
-
-def declared(text):
-    """Package names the design says it will add, normalised."""
-    names = set()
-    for line in text.splitlines():
-        if DEPENDS_RE.search(line):
-            names |= {_norm(m) for m in TICKED_RE.findall(line)}
-        for m in INSTALL_RE.finditer(line):
-            names |= {_norm(w) for w in m.group(1).split() if not w.startswith("-")}
-    return names
-
-
-def new_dependencies(text, phase, have):
-    """Declared packages this repo lacks, that this phase uses without a code example of them.
-    A package counts as used when the description names it (`recurring_ical_events.of(…)`);
-    an example is a fenced block in the description that mentions it."""
-    body = re.split(r"(?m)^###\s+Exit criteria", phase.body)[0]
-    blocks = _norm(" ".join(re.findall(r"```.*?```", body, re.S)))
-    prose = _norm(re.sub(r"```.*?```", "", body, flags=re.S))
-    return sorted(n for n in declared(text)
-                  if n not in have and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", prose)
-                  and n not in blocks)
-
-
-def advisories(text, phases, design_path="", root=None):
+def advisories(text, phases, design_path=""):
     """Things that make a design risky without making it unrunnable, so `check` can say them
-    before a run is spent rather than after. `root` is the target repository, for what it
-    already depends on; without it that check is skipped."""
+    before a run is spent rather than after."""
     out = []
     pre = doc_references(preamble(text), design_path)
     if pre:
@@ -312,20 +285,15 @@ def advisories(text, phases, design_path="", root=None):
     # There was a large-phase warning (a prompt 1.6x the median, or more than 8 criteria). It
     # was removed on 2026-10-09: over a real project's runs it flagged 5 phases and none went
     # badly (evals/results/advisories.md). The prompt sizes are still printed by `check`.
+    # There was also a new-dependency warning (a library the repo lacks, named without a code
+    # example). Removed on 2026-12-05: 31% of the phases it flagged went badly against a base
+    # rate of 49%, and it took a function, a file and an attribute for libraries.
     wide = [i for i, phase in enumerate(phases, 1) if len(toolchains(phase)) >= FULL_STACK]
     if wide:
         out.append(f"Phase(s) {', '.join(map(str, wide))} are gated in more than one toolchain "
                    "(a backend and its UI).\n    Such phases peaked at 74-116k context here, past "
                    "the relay line: expect fresh starts,\n    and keep anything else — a new "
                    "source, a new library — out of them.")
-    have = installed(root) if root is not None else None
-    for i, phase in enumerate(phases, 1):
-        new = new_dependencies(text, phase, have) if have is not None else []
-        if new:
-            out.append(f"Phase {i} uses " + ", ".join(f"`{n}`" for n in new)
-                       + ", which this repo does not depend on yet, with no example.\n"
-                       "    The agent will learn its API by trial. Put a short usage snippet "
-                       "in the phase: the calls, and what they return.")
     return out
 
 

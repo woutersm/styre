@@ -18,7 +18,7 @@ flowchart LR
     end
     subgraph pi["pi process, one per step"]
         agent["builder agent"]
-        ext["styre extensions<br/>cap-output · no-compaction<br/>strip-thinking · styre-tools"]
+        ext["styre extensions<br/>cap-output · no-compaction<br/>strip-thinking · bash-timeout<br/>styre-tools"]
     end
     host["model host<br/>local or hosted"]
     repo[("target repo<br/>git + .styre/")]

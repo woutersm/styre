@@ -77,6 +77,14 @@ When you finish, as AGENTS.md describes:
 """
 
 
+# Every role works under the rules the builder works under. pi loads one context file per
+# directory, `AGENTS.md` before `CLAUDE.md`, and styre writes `AGENTS.md`; Claude Code, run
+# with `claude.ISOLATION`, loads neither, so the role is told to read the file.
+RULES = ("The builder works under the repository's own rules in AGENTS.md at the root (CLAUDE.md "
+         "when there is no AGENTS.md). Read that file first, when it exists: nothing you write "
+         "may break a rule in it.")
+
+
 def planner_prompt(brief, window):
     """The planner prompt for `styre plan`: the frontier model adds implementation help to a
     brief and returns the whole design as text. `window` is the builder's context window,
@@ -96,6 +104,8 @@ The design below is a brief. Return the whole design with implementation help ad
 every line of the brief exactly as it is, the phases, their titles, exit criteria and gates
 unchanged; add lines, never edit or remove them. Read the repository (Read, Grep, Glob) to
 find what you add. Add only what is true of the repository as it is now.
+
+{RULES}
 
 For each phase, add under its text:
 - a **Where** list: each file the phase edits or must read, with a line range and one line on
@@ -143,10 +153,17 @@ def curator_prompt(memory, notes, decisions):
 later phases of an unattended build, one line each. A phase has just finished; its notes and
 its new decisions lines are below, together with the memory as it stands.
 
-Keep a fact that stays true of the repository — a convention, a command, a trap, where
-something lives — and drop a fact about a single phase's progress, which is finished.
-One fact per line, as a `- ` bullet, grouped under at most five `## ` headings. The whole
-new memory is at most 4,000 characters.
+The agent reads the working tree and the design itself, so the memory holds only what
+neither shows: a trap and the way round it, a command that works or one that does not, a
+convention that was chosen, a decision and its reason. Leave out what a search of the tree
+finds: which file holds what, what a module exports, a signature, a count of tests. Leave
+out a single phase's progress, which is finished.
+
+One fact per line, as a `- ` bullet of at most 160 characters, grouped under at most five
+`## ` headings, at most 4,000 characters in all. The memory may get shorter. When a new
+fact does not fit, drop the fact a later phase is least likely to need. Under each
+heading, put the fact a later phase needs most first: a memory over the limit is cut from
+the end of its longest section.
 
 <memory>
 {memory or "(none)"}
@@ -221,6 +238,8 @@ Choose one action, only these:
 The uncommitted work stays in the tree. The design file is not changed. You answer once
 for this phase. `reason` is one paragraph for the person; `text` is empty for `stop` only.
 
+{RULES}
+
 docs/memory.md, when it exists, holds facts earlier phases learned about this
 repository; read it first.
 """
@@ -248,6 +267,8 @@ Read the files with Read, Grep and Glob; your tools cannot run git, so the range
 here. docs/memory.md, when it exists, holds facts earlier phases learned about this
 repository.
 
+{RULES}
+
 Name at most 5 findings, most severe first: behaviour the design states that the code gets
 wrong, a crash, a rule the code breaks. Never style, never a preference. For each:
 - title: one line;
@@ -258,9 +279,11 @@ wrong, a crash, a rule the code breaks. Never style, never a preference. For eac
   fails on the code as it is, and passes once the bug is fixed. This phase's gate collects
   tests this way:
 {gate}
-  No skip or xfail marker in the test: styre's test guard rejects it. When the finding
-  cannot be tested, leave test_path, test and command all empty; never set only some of
-  them. Return an empty findings list when there is nothing to report.
+  No skip or xfail marker in the test: styre's test guard rejects it. styre fixes a
+  finding only when it has a test, so a finding about behaviour the design states, a
+  wrong result or a missing refusal, always gets one. Leave test_path, test and command
+  all empty only when no test can show the finding, a wrong document for one; never set
+  only some of them. Return an empty findings list when there is nothing to report.
 """
 
 
@@ -286,6 +309,8 @@ The stall: {stall.reason}
 
 The phase's gate commands:
 {gate}
+
+{RULES}
 
 Edit the working tree so the gate passes. Run the gate commands with Bash to check.
 Do not edit, skip or delete tests: styre's test guard rejects it. Do not edit the

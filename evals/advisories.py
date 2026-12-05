@@ -18,7 +18,6 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -35,7 +34,6 @@ KINDS = [
     ("asks for a skipped test", re.compile(r"^Phase (\d+) asks for a skipped test"), "one"),
     ("names a document", re.compile(r"^Phase (\d+) names"), "one"),
     ("two toolchains", re.compile(r"^Phase\(s\) ([\d, ]+) are gated"), "list"),
-    ("new library, no example", re.compile(r"^Phase (\d+) uses"), "one"),
 ]
 
 
@@ -52,20 +50,11 @@ def find_design(repo, path, sha16):
     return None, None
 
 
-def manifests(repo, commit, into):
-    """The dependency manifests as they were at `commit`, for `installed()`."""
-    for name in git(repo, "ls-tree", "-r", "--name-only", commit).splitlines():
-        if name == "pyproject.toml" or re.fullmatch(r"(?:[^/]+/)?package\.json", name):
-            target = into / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(git(repo, "show", f"{commit}:{name}"), encoding="utf-8")
-
-
-def flagged(text, design_path, root):
+def flagged(text, design_path):
     """{kind: set of phase numbers} for one design."""
     phases = parse_phases(text)
     out = defaultdict(set)
-    for note in advisories(text, phases, design_path, root=root):
+    for note in advisories(text, phases, design_path):
         for kind, pattern, how in KINDS:
             m = pattern.match(note)
             if not m:
@@ -126,9 +115,7 @@ def main(repo):
 
     rows = []      # (design, phase, trouble, stopped, peak, kinds)
     for (path, _), d in designs.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            manifests(repo, d["commit"], Path(tmp))
-            flags, _ = flagged(d["text"], path, Path(tmp))
+        flags, _ = flagged(d["text"], path)
         for n, (trouble, stopped, peak) in sorted(d["phases"].items()):
             rows.append((path, n, trouble, stopped, peak,
                          {k for k, ns in flags.items() if n in ns}))

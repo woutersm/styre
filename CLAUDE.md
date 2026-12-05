@@ -37,7 +37,7 @@ migration runs.
 | `styre/claude.py` | `claude.call()` for frontier calls with a role, a JSON schema, tools and a timeline line; the settings load. |
 | `styre/advisor.py` | The advisor's call and its checks: `advise()` asks the advisor for one advice (action, reason, text) for a stalled phase, `check` judges the answer, `patch` has the advisor edit the code itself; the `Stall` bundle the runner fills. |
 | `styre/local.py` | One completion against the builder's own model through the OpenAI-compatible endpoint styre's pi config names; `endpoint()` and `complete()`. |
-| `styre/curator.py` | The curator: after a green gate, distils the phase's notes and new decisions lines into `docs/memory.md` (4,000 characters at most). |
+| `styre/curator.py` | The curator: after a green gate, distils the phase's notes and new decisions lines into `docs/memory.md` (4,000 characters at most; a longer answer is cut, ADR 0023). |
 | `styre/reviewer.py` | The reviewer's call and its proof: reads a finished run once and names its findings; `prove` runs a finding's test on the finished tree; `fix_phase` builds the fix phase from the proven ones. |
 | `styre/settings.py` | The `styre.json` load: the frontier command and its timeout. |
 | `styre/planner.py` | `planner.problems()`: the check that the planned design kept every line, gate and criteria list of the brief, and put no skip marker in an acceptance test; `PLAN_SCHEMA`. |
@@ -58,7 +58,7 @@ migration runs.
 | `styre/state.py` | Reading and judging `phaseN.state.json`. |
 | `styre/timeline.py` | The append-and-flush writer behind `<run>/timeline.jsonl`. |
 | `styre/summarize.py` | Reading a run back off disk: `summarize`, and the report `run` prints as it ends. |
-| `styre/pi_extensions/` | Passed to every pi process with `--extension`: `cap-output.js`, `no-compaction.js`, `strip-thinking.js`, and `styre-tools.js` (the agent's `styre_gate`, `styre_progress`, `styre_finish`). |
+| `styre/pi_extensions/` | Passed to every pi process with `--extension`: `bash-timeout.js`, `cap-output.js`, `no-compaction.js`, `strip-thinking.js`, and `styre-tools.js` (the agent's `styre_gate`, `styre_progress`, `styre_finish`). |
 | `skills/styre/SKILL.md` | The Claude Code skill (`/styre`): the director's loop. |
 | `skills/styre-design/SKILL.md` | The Claude Code skill (`/styre-design`): grilling the owner while writing `GLOSSARY.md` and `docs/adr/`, then the design built from them, simplified and checked, up to approval. |
 | `skills/styre-simplify/SKILL.md` | The Claude Code skill (`/styre-simplify`): challenging a design for 80/20 cuts and putting each to the owner. |
@@ -150,6 +150,7 @@ step fills up, restart it from a file, not a summary.
 | `cap-output.js` | a `read` returns at most 300 lines, a `bash` its first 60 and last 90, with a note on how to get the rest |
 | `no-compaction.js` | cancels pi's compaction, which on a local host is the most expensive thing a phase can do |
 | `strip-thinking.js` | drops earlier thinking from every request |
+| `bash-timeout.js` | a `bash` call that names no timeout, or a longer one, is stopped after 600 seconds |
 | Progress file | the agent keeps `.styre/progress.md` (Done / Now / Next / Learned) as it goes; handed to every fix round and relay, archived as `phaseN.progress.md` |
 | Relay | past `RELAY_FRACTION` (0.75) of the model's `contextWindow`, the step is stopped at a turn end, writes its progress file in one handoff turn, and continues in a fresh process. A fresh start that changes neither the tree nor the progress file stops the phase; `MAX_RELAYS` is the backstop |
 | Resumed fix round | below `RESUME_FRACTION` (0.5), a fix round continues the failed step's cached session |
@@ -164,6 +165,9 @@ preflight refuses to start without its `models.json`. An unattended run must not
 interactive setup: once, 47% of a phase's context was another setup's tool schemas and rules.
 Keep it lean — `models.json`, `auth.json`, a `settings.json` with no packages, no `AGENTS.md`.
 pi 1.0 finds global skills and starts MCP regardless, so `PI` passes `--no-skills --no-mcp`.
+pi loads one context file per directory, `AGENTS.md` before `CLAUDE.md`: a new `AGENTS.md`
+points at a `CLAUDE.md` beside it, and every frontier role's prompt names the same file
+(`prompts.RULES`).
 Gate commands and git keep the inherited environment.
 
 Claude Code gets the same rule. `claude.call()` passes `--restricted --strict-mcp-config

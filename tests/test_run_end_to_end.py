@@ -527,7 +527,8 @@ def test_every_pi_step_loads_styres_extensions(styre, repo):
     from styre.config import PI_EXTENSIONS
     styre("run", "design.md", "--quiet")
     names = {p.name for p in PI_EXTENSIONS}
-    assert names == {"cap-output.js", "no-compaction.js", "strip-thinking.js", "styre-tools.js"}
+    assert names == {"bash-timeout.js", "cap-output.js", "no-compaction.js", "strip-thinking.js",
+                     "styre-tools.js"}
     for argv in argvs(repo):
         loaded = {argv[i + 1].rsplit("/", 1)[-1] for i, a in enumerate(argv) if a == "--extension"}
         assert loaded == names

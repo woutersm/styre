@@ -141,7 +141,7 @@ def cmd_plan(args):
         return 1
     tl.event("run_end", exit_code=0, stopped=None)
     print(design_path)
-    for note in advisories(planned, parse_phases(planned), design_path.name, root=Path.cwd()):
+    for note in advisories(planned, parse_phases(planned), design_path.name):
         print(f"  ⚠ {note}")
     print(f"Planner used {tokens_in:,} tokens in, {tokens_out:,} out.")
     print(f"Read it: git show; run it: styre run {design_path}")
@@ -168,7 +168,7 @@ def cmd_check(args):
     for n, (phase, size) in enumerate(zip(phases, sizes), 1):
         print(f"  {n:>3}. {size / 1024:>5.1f} KB  {len(phase.criteria)} criteria  {phase.title}")
 
-    notes = advisories(text, phases, args.design, root=Path.cwd())
+    notes = advisories(text, phases, args.design)
     if notes:
         print("\n--- Worth a look before you start ---")
         for note in notes:
