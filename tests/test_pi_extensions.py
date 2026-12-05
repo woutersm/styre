@@ -6,8 +6,10 @@ continue from, and with no-compaction.js a threshold compaction sent no summary 
 ended `aborted` where without it pi sent three that failed. These tests pin the cap's edges.
 """
 import json
+import os
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -98,6 +100,42 @@ def test_a_gate_command_past_its_timeout_is_exit_124(tmp_path):
       const r = await ext.runGate(["sleep 5"], {json.dumps(str(tmp_path))}, 1);
       console.log(JSON.stringify(r.commands[0]));""")
     assert got["exit"] == 124
+
+
+def _gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+@pytest.mark.skipif(os.name == "nt", reason="reads a POSIX pid")
+def test_a_gate_command_stops_when_the_process_exits_and_when_the_call_is_aborted(tmp_path):
+    # Each gate command has its own process group, so the kill styre sends to pi's group
+    # misses it: before 0.27.1 it ran on until --gate-timeout (900 s).
+    wait = """
+      const {existsSync, readFileSync} = await import("node:fs");
+      const pid = async (f) => { while (!existsSync(f) || !readFileSync(f, "utf-8").trim())
+        await new Promise((r) => setTimeout(r, 20)); return Number(readFileSync(f, "utf-8")); };"""
+    cwd = json.dumps(str(tmp_path))
+    exited = tools(tmp_path, wait + f"""
+      ext.runGate(["echo $$ > exit.pid; exec sleep 60"], {cwd}, 900);
+      console.log(await pid({json.dumps(str(tmp_path / "exit.pid"))}));
+      process.exit(0);""")
+    aborted = tools(tmp_path, wait + f"""
+      const ac = new AbortController();
+      const run = ext.runGate(["echo $$ > abort.pid; exec sleep 60", "touch second"], {cwd}, 900,
+                              ac.signal);
+      const p = await pid({json.dumps(str(tmp_path / "abort.pid"))});
+      ac.abort();
+      const r = await run;
+      console.log(JSON.stringify([p, r.passed, r.commands.length]));""")
+    assert aborted[1:] == [False, 1] and not (tmp_path / "second").exists()
+    deadline = time.monotonic() + 5
+    while not (_gone(exited) and _gone(aborted[0])) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert _gone(exited) and _gone(aborted[0])
 
 
 def test_a_failure_tail_keeps_the_last_lines(tmp_path):

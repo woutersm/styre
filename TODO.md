@@ -13,10 +13,6 @@ lives in `CLAUDE.md`; this file is the list, not the record.
       1.0.4. Since then: the bash time limit, the reviewer's and curator's prompts, the cut
       memory, the rules line in every role's prompt, and pi 1.8.0 (6 of 6 interface
       scenarios pass on it, once each). One run of the four briefs measures them together.
-- [ ] **`styre_gate` outlives a killed pi.** The tool starts each gate command in its own
-      process group, and pi does not track it, so killing pi mid-gate leaves the command
-      running until its own timeout (`--gate-timeout`, 900 seconds). pi's `bash` commands
-      do stop with pi (checked on 1.0.4 and 1.8.0).
 - [ ] **`strip-thinking.js` is not re-measured.** It was built for an MLX server whose
       template replayed earlier thinking. Not checked on oMLX 0.8.5 with Qwen4-35B-A3B.
 

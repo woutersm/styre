@@ -27,13 +27,29 @@ const tail = (text) => {
 
 const WINDOWS = process.platform === "win32";
 
+// The gate commands running now. Each has its own process group, so the kill styre sends to
+// pi's group does not reach them: pi's exit and an aborted tool call stop them here.
+const running = new Set();
+const stop = (child) => {
+  try {
+    if (WINDOWS) child.kill();
+    else process.kill(-child.pid, "SIGKILL");
+  } catch { /* already gone */ }
+};
+// pi exits on SIGTERM and SIGHUP only after disposing its session; stop the commands at once.
+for (const event of ["exit", "SIGTERM", "SIGHUP"]) process.on(event, () => running.forEach(stop));
+
 // One command as `process.run(cmd, shell=True)` runs it: the platform's shell (/bin/sh, or
 // cmd.exe on Windows), stdout and stderr merged, its own process group on POSIX so a timeout
 // takes the whole tree, exit 124 on a timeout.
-function runOne(command, cwd, timeoutS) {
+function runOne(command, cwd, timeoutS, signal) {
   return new Promise((resolve) => {
     const started = Date.now();
     const child = spawn(command, { cwd, shell: true, detached: !WINDOWS });
+    running.add(child);
+    const abort = () => stop(child);
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
@@ -41,14 +57,13 @@ function runOne(command, cwd, timeoutS) {
     const timer = timeoutS
       ? setTimeout(() => {
           timedOut = true;
-          try {
-            if (WINDOWS) child.kill();
-            else process.kill(-child.pid, "SIGKILL");
-          } catch { /* already gone */ }
+          stop(child);
         }, timeoutS * 1000)
       : null;
     child.on("close", (code) => {
       if (timer) clearTimeout(timer);
+      running.delete(child);
+      signal?.removeEventListener("abort", abort);
       const exit = timedOut ? 124 : code ?? 1;
       if (timedOut) out += "\n[styre] TIMEOUT";
       resolve({ command, exit, seconds: Math.round((Date.now() - started) / 100) / 10, out });
@@ -57,9 +72,12 @@ function runOne(command, cwd, timeoutS) {
 }
 
 // Every command runs, even after one fails, as the orchestrator's gate does.
-export async function runGate(commands, cwd, timeoutS) {
+export async function runGate(commands, cwd, timeoutS, signal) {
   const results = [];
-  for (const command of commands) results.push(await runOne(command, cwd, timeoutS));
+  for (const command of commands) {
+    if (signal?.aborted) break;
+    results.push(await runOne(command, cwd, timeoutS, signal));
+  }
   return {
     passed: results.every((r) => r.exit === 0),
     commands: results.map(({ command, exit, seconds }) => ({ command, exit, seconds })),
@@ -123,9 +141,9 @@ export default function (pi) {
       "Run this phase's gate: exactly the commands the orchestrator runs afterwards. Returns " +
       "whether it passed, each command's exit code, and the last lines of each failure.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
-    async execute(_id, _params, _signal, _onUpdate, ctx) {
+    async execute(_id, _params, signal, _onUpdate, ctx) {
       const info = phaseInfo(ctx.cwd);
-      const result = await runGate(info.gate, ctx.cwd, info.gate_timeout);
+      const result = await runGate(info.gate, ctx.cwd, info.gate_timeout, signal);
       appendFileSync(gateLog(ctx.cwd, info.phase),
         JSON.stringify({ passed: result.passed, at: new Date().toISOString() }) + "\n");
       return text(result);
