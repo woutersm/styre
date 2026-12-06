@@ -189,18 +189,18 @@ def test_blocked_is_written_with_its_reason_and_criteria(tmp_path):
 
 
 def test_a_bash_call_gets_a_time_limit(tmp_path):
-    """A call with no timeout, a zero one or a longer one gets the limit; a shorter one is kept.
-    Only `bash` calls are touched."""
+    """A call with no timeout or a zero one gets the default, one over the maximum gets the
+    maximum, and one within it is kept. Only `bash` calls are touched."""
     got = run_js(tmp_path, "bash-timeout.js", """
       const calls = [];
       ext.default({ on: (name, handler) => calls.push([name, handler]) });
       const [name, handler] = calls[0];
       const run = (toolName, input) => { handler({ toolName, input }); return input; };
-      console.log(JSON.stringify([name, ext.BASH_TIMEOUT_S,
+      console.log(JSON.stringify([name, ext.BASH_DEFAULT_S, ext.BASH_MAX_S,
         run("bash", { command: "a" }), run("bash", { command: "b", timeout: 0 }),
         run("bash", { command: "c", timeout: 7200 }), run("bash", { command: "d", timeout: 30 }),
-        run("read", { path: "e" })]));""")
-    assert got == ["tool_call", 600,
-                   {"command": "a", "timeout": 600}, {"command": "b", "timeout": 600},
+        run("bash", { command: "f", timeout: 400 }), run("read", { path: "e" })]));""")
+    assert got == ["tool_call", 120, 600,
+                   {"command": "a", "timeout": 120}, {"command": "b", "timeout": 120},
                    {"command": "c", "timeout": 600}, {"command": "d", "timeout": 30},
-                   {"path": "e"}]
+                   {"command": "f", "timeout": 400}, {"path": "e"}]

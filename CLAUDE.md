@@ -150,7 +150,7 @@ step fills up, restart it from a file, not a summary.
 | `cap-output.js` | a `read` returns at most 300 lines, a `bash` its first 60 and last 90, with a note on how to get the rest |
 | `no-compaction.js` | cancels pi's compaction, which on a local host is the most expensive thing a phase can do |
 | `strip-thinking.js` | drops earlier thinking from every request |
-| `bash-timeout.js` | a `bash` call that names no timeout, or a longer one, is stopped after 600 seconds |
+| `bash-timeout.js` | a `bash` call that names no timeout is stopped after 120 seconds; a named timeout is at most 600 |
 | Progress file | the agent keeps `.styre/progress.md` (Done / Now / Next / Learned) as it goes; handed to every fix round and relay, archived as `phaseN.progress.md` |
 | Relay | past `RELAY_FRACTION` (0.75) of the model's `contextWindow`, the step is stopped at a turn end, writes its progress file in one handoff turn, and continues in a fresh process. A fresh start that changes neither the tree nor the progress file stops the phase; `MAX_RELAYS` is the backstop |
 | Resumed fix round | below `RESUME_FRACTION` (0.5), a fix round continues the failed step's cached session |

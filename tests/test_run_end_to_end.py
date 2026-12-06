@@ -134,6 +134,19 @@ def test_an_empty_model_response_says_so_instead_of_blaming_the_agent(styre, rep
     assert r.returncode == 1
     assert "the model returned an empty response (0 tokens in and out)" in r.stdout
     assert "check the model host's log" in r.stdout
+    assert "The provider said" not in r.stdout
+    assert commits() == ["initial"]
+
+
+def test_a_refused_request_names_what_the_provider_said(styre, repo, commits):
+    """pi reports the provider's error with the empty message. Twice in two days a run stopped
+    on oMLX's memory guard, and the cause was only in the events file and the host's log."""
+    r = styre("run", "design.md", "--quiet", "--retries", "0", default="refused")
+    assert r.returncode == 1
+    assert "the model returned an empty response (0 tokens in and out)" in r.stdout
+    assert ("The provider said: 400: oMLX prefill memory guard rejected this prompt: Prefill "
+            "would require ~35.70 GB peak but the prefill limit is 35.48 GB. It then wrote "
+            "nothing") in r.stdout
     assert commits() == ["initial"]
 
 

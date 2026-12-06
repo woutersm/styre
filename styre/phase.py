@@ -53,7 +53,7 @@ from styre.rundir import (
     start_phase_tools,
 )
 from styre.state import read_state, state_problem
-from styre.summarize import final_usage
+from styre.summarize import final_usage, provider_error
 from styre.timeline import Timeline
 
 
@@ -321,9 +321,12 @@ def run_phase(ctx, n, advice=None, after=None, part=None, part_count=None) -> Ph
             if empty_response(events):
                 # Nothing in or out: the host, not the agent, is to blame, so no advisor.
                 stall = False
+                said = provider_error(events)
                 why = ("the model returned an empty response (0 tokens in and out) — the "
                        "provider refused or dropped the request, so check the model host's "
-                       f"log, not the agent. It then wrote nothing: {problem}")
+                       "log, not the agent. "
+                       + (f"The provider said: {said} " if said else "")
+                       + f"It then wrote nothing: {problem}")
             break
         edited = write_acceptance(phase, Path.cwd())
         if edited:

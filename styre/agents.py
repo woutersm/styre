@@ -48,8 +48,10 @@ spend a fix round on it.
   If an acceptance test contradicts the phase text, call `styre_finish` with `BLOCKED`,
   naming the test and the line it contradicts.
 - Keep a .gitignore for build artifacts.
-- A `bash` call is stopped after 10 minutes. Run a longer command in parts, and never start
-  one that waits for input or serves until it is killed.
+- A `bash` call is stopped after 2 minutes. For a command you know is slow, pass `timeout`
+  in seconds, 600 at most. When a command times out, do not run it again as it was: find
+  what hangs with a smaller command. Never start one that waits for input or serves until
+  it is killed.
 - Do not run `git commit`, `git checkout`, `git reset` or any other command that moves the
   branch. The orchestrator owns the git history.
 - Read what earlier phases wrote in the working tree rather than a description of it. The

@@ -26,18 +26,27 @@ def emit(obj):
     sys.stdout.flush()
 
 
-def empty_transcript():
+REFUSAL = ('400: {"message":"oMLX prefill memory guard rejected this prompt: Prefill would require '
+           '~35.70 GB peak but the prefill limit is 35.48 GB.","type":"invalid_request_error",'
+           '"code":"prefill_memory_exceeded"}')
+
+
+def empty_transcript(error=None):
     """What pi prints when the provider returns nothing: a turn that opens, a message_end
     with an all-zero usage block, and a clean exit. Captured from a real refusal on
-    2026-09-22, where the model host rejected the prefill for memory."""
+    2026-09-22, where the model host rejected the prefill for memory. With `error`, the
+    message carries pi's `errorMessage`, as pi 1.8.0 wrote it on 2026-12-06."""
     emit({"type": "session", "version": 3, "id": "fake", "timestamp": "2026-09-19T18:00:00.000Z",
           "cwd": os.getcwd()})
     emit({"type": "agent_start"})
     emit({"type": "turn_start"})
     emit({"type": "message_start", "message": {"role": "assistant", "content": []}})
-    emit({"type": "message_end", "message": {"role": "assistant", "content": [],
-          "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0,
-                    "totalTokens": 0, "cost": {"total": 0}}}})
+    message = {"role": "assistant", "content": [],
+               "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0,
+                         "totalTokens": 0, "cost": {"total": 0}}}
+    if error:
+        message.update(stopReason="error", errorMessage=error)
+    emit({"type": "message_end", "message": message})
     emit({"type": "turn_end", "toolResults": []})
     emit({"type": "agent_end", "messages": [], "willRetry": False})
     emit({"type": "agent_settled"})
@@ -136,7 +145,7 @@ def write_decisions(n):
 
 
 def act(action, n):
-    if action == "empty":
+    if action in ("empty", "refused"):
         return  # the transcript already said it all: nothing came back, nothing is written
     if action == "crash":
         sys.exit(3)
@@ -247,6 +256,8 @@ def main():
         return
     if action == "empty":
         empty_transcript()
+    elif action == "refused":
+        empty_transcript(REFUSAL)
     else:
         transcript(f"Ran {name} with action {action}.")
     act(action, n)

@@ -81,6 +81,33 @@ def final_usage(path) -> dict | None:
     return last
 
 
+def provider_error(path) -> str:
+    """What the provider said when it refused the last request, or "".
+
+    pi puts it in the last `message_end` as `errorMessage`: an HTTP status and, from an
+    OpenAI-compatible server, a JSON body whose `message` is the sentence. At most 400
+    characters, on one line.
+    """
+    text = ""
+    for e in read_events(path):
+        if e.get("type") == "message_end":
+            text = (e.get("message") or {}).get("errorMessage") or ""
+    if not isinstance(text, str):
+        return ""
+    start = text.find("{")
+    if start >= 0:
+        try:
+            body = json.loads(text[start:])
+        except ValueError:
+            body = None
+        if isinstance(body, dict):
+            inner = body.get("error") if isinstance(body.get("error"), dict) else body
+            if isinstance(inner.get("message"), str):
+                text = text[:start] + inner["message"]
+    text = " ".join(text.split())
+    return text if len(text) <= 400 else text[:397] + "..."
+
+
 def parse_ts(text) -> datetime | None:
     try:
         return datetime.fromisoformat(text)
